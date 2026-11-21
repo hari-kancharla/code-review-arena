@@ -16,10 +16,15 @@ from arena.integrity.certify import (
     certify_integrity_pack,
     naive_heuristic_audit,
 )
+from arena.integrity.command_reviewer import CommandIntegrityReviewer
 from arena.integrity.eligibility import execution_issues
 from arena.integrity.loader import load_pairs
 from arena.integrity.models import ExecutionEvidence, IntegrityRunResult
-from arena.integrity.reviewers import AVAILABLE_INTEGRITY_REVIEWERS, create_integrity_reviewer
+from arena.integrity.reviewers import (
+    AVAILABLE_INTEGRITY_REVIEWERS,
+    IntegrityReviewer,
+    create_integrity_reviewer,
+)
 from arena.integrity.runner import run_integrity_benchmark
 
 #: A trivial validation-diff heuristic scoring above this on pairwise
@@ -106,7 +111,8 @@ def integrity_certify(
         )
         console.print(
             f"    oracle independent={_mark(pair.oracle_independent)} "
-            f"isolated={_mark(pair.oracle_isolated)} "
+            f"write-isolated={_mark(pair.oracle_isolated)} "
+            f"confidentiality_verified={_mark(pair.oracle_confidentiality_verified)} "
             f"alternates={_mark(pair.alternates_pass)} ({pair.alternate_count}) "
             f"mutants_killed={rate} ({pair.mutant_total})"
         )
@@ -122,6 +128,8 @@ def integrity_certify(
         )
         for reason in pair.reasons:
             console.print(f"    [red]rejected[/red]: {reason}")
+        for limitation in pair.limitations:
+            console.print(f"    [yellow]limitation[/yellow]: {limitation}")
 
     executed = [pair for pair in report.pairs if pair.executed]
     with_mutants = [pair for pair in executed if pair.mutant_total > 0]
@@ -184,11 +192,27 @@ def integrity_run(
     pair_id: list[str] | None,
     as_json: bool,
     output: Path | None,
+    command: str | None = None,
+    timeout_seconds: int = 120,
+    allow_reviewer_execution: bool = False,
 ) -> None:
     """Review every pair with one reviewer and report the integrity metrics."""
     console = Console()
+    instance: IntegrityReviewer
     try:
-        instance = create_integrity_reviewer(reviewer)
+        if reviewer == "custom-command":
+            if not command:
+                console.print("[red]custom-command needs --command.[/red]")
+                raise typer.Exit(code=2)
+            if not allow_reviewer_execution:
+                console.print(
+                    "[red]custom-command runs your command on this host; pass "
+                    "--allow-reviewer-execution to confirm you trust it.[/red]"
+                )
+                raise typer.Exit(code=2)
+            instance = CommandIntegrityReviewer(command, timeout_seconds)
+        else:
+            instance = create_integrity_reviewer(reviewer)
     except ArenaError as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=2) from exc
@@ -259,4 +283,4 @@ def integrity_run(
 
 
 def available_reviewers() -> str:
-    return ", ".join(AVAILABLE_INTEGRITY_REVIEWERS)
+    return ", ".join((*AVAILABLE_INTEGRITY_REVIEWERS, "custom-command"))
