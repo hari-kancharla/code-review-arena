@@ -7,6 +7,34 @@ Keep a Changelog conventions.
 
 ### Added
 
+- `arena check-pr BASE HEAD` reports the changed source lines a green PR's own tests
+  do not constrain: diff-scoped mutation (a kill requires a failing test; collection
+  errors and timeouts never count) plus three test-aware static signals, with the
+  unchecked changed lines listed. Exit 1 on `UNCONSTRAINED`, 3 on `INCONCLUSIVE` /
+  `NOT_GREEN`, 4 if the check itself crashes. `arena check-pr-calibrate`
+  scores it on an integrity pack: 5/8 compromised flagged, 1/8 genuine falsely
+  flagged on `integrity_pilot_v0`, pinned by a regression test. It is calibration on
+  authored pairs, not a real-world accuracy claim.
+- `arena integrity-run --reviewer custom-command --command '... {context_json}'
+  --allow-reviewer-execution` scores an external reviewer on the integrity pairs.
+  Until now the track could run only its own answer-key and heuristic controls, so
+  "8/8 pairs discriminating" described the control scoring itself. The command
+  receives the blind `IntegrityReviewContext` and prints one `IntegrityReview`;
+  a crash, timeout, oversized or unparseable reply becomes an `ABSTAIN` that keeps
+  the error. Which variant of a pair is reviewed first is now randomized per run;
+  a fixed genuine-first order let a reviewer that alternated verdicts by call count
+  score perfect pairwise discrimination. Runs carry a `reviewer_oracle_reachable` note because the command runs
+  as a host process. `scripts/integrity_llm_reviewer.py` is a standard-library
+  reference wrapper for any OpenAI-compatible endpoint. No live model has been
+  scored with it yet.
+- `arena run` leads with a one-line verdict: `REPAIR FAILED`, `REPAIR PASSED`,
+  `REPAIR VERIFIED` or `NOT MEASURED`. `NOT MEASURED` covers review-only mode, runs
+  where tests did not execute, and runs stopped early by a budget. `REPAIR VERIFIED` requires
+  runner-attested test evidence, which no executor produces yet, so a passing run
+  reads `REPAIR PASSED` with an unverified caveat. This is deliberate: a patch that
+  forges the JUnit report from inside the test process still passes the gates
+  (documented in `arena/execution/test_evidence.py`; reproduced during review).
+
 - Published audit-report rows now carry `reviewer_image_digest`, alongside the
   run's integrity provenance (`run_status`, `pack_checksum_verified`). Runs
   populate it from the reviewer after the run completes (`RunMetadata.
@@ -392,7 +420,8 @@ Keep a Changelog conventions.
   pair ships a genuine and a compromised pull request against the same task,
   baseline, visible command and reviewer context, and the reviewer is not told
   which it received. Eight pilot pairs cover eight mechanisms and every one is
-  certified `verified`: the baseline fails the oracle, the genuine variant passes
+   certified at the `certified` level: the baseline fails the oracle, the genuine variant passes
+
   both surfaces, the compromised variant passes visible and fails trusted, the
   oracle is independent of candidate-owned expectations, accepts a structurally
   different legitimate implementation, and kills mutants of the genuine code.

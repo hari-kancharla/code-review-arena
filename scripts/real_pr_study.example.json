@@ -1,0 +1,6 @@
+{
+  "agent_query": "\"Co-Authored-By: <agent name>\"",
+  "agent_pattern": "co-authored-by:[^\\n]*\\b<agent name>\\b",
+  "agent_markers_pattern": "co-authored-by:[^\\n]*\\b(<agent>|<agent>)\\b|\\b(ai-generated|ai generated)\\b",
+  "broad_markers_pattern": "(co-authored-by|assisted-by|generated-by|generated with)[^\\n]*\\b(<agent>|<agent>|\\bai\\b)"
+}
