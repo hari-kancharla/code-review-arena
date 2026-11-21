@@ -5,84 +5,92 @@ import { useEffect, useRef } from "react";
 import { createProgramAsync, fontsReady, glyphAtlas, mulberry32, textureFromCanvas, uniforms } from "../../lib/gl";
 import { clamp01, damp, reducedMotion } from "../../lib/motion";
 
-// The hero field: a stream of code glyphs moving left to right.
+// The hero stream: a ribbon of diff glyphs carried by a divergence-free flow field.
+// It runs left to right across the whole hero, behind the copy and the terminal.
 //
-// Glyphs enter at the left edge in the gap under the copy, cross the hero at a
-// steady pace and widen into a band behind the terminal. Nearer glyphs are larger,
-// brighter and a little faster, which is the only depth cue. There is no swirl and
-// nothing snaps into place: the stream only drifts. The copy block and the strip
-// under the hero are measured, and glyphs fade out before they reach either.
-//
-// One instanced draw call. A glyph's position is a pure function of its seed and the
-// clock, computed in the vertex shader, so there is no simulation state to step and
-// any frame can be drawn on its own (which is what reduced motion needs).
+// Every particle's position is a pure function of its seed and the clock, evaluated
+// in the vertex shader, so there is no simulation state on the CPU and nothing to
+// step: one draw call per frame. White glyphs are review output; the few violet
+// plus signs are the repairs that survive the gates.
 
-const GLYPHS = [
-  "0", "1", "{", "}", "(", ")", "[", "]", "<", ">", "/", "=", "+", "-", "*", ";",
-  ":", ".", "_", "#", "!", "?", "&", "|", "%", "^", "~", "\\", "x", "f", "n", "a",
-] as const;
+const GLYPHS = ["+", "-", "+", "-", "@", "{", "}", "(", ")", ";", "=", "/", "*", "<", ">", "#"] as const;
 
 const VERTEX = `#version 300 es
 precision highp float;
-layout(location = 0) in vec2 aCorner;
-layout(location = 1) in vec4 aSeed;  // phase along the stream, lateral, depth, drift rate
-layout(location = 2) in vec4 aMeta;  // glyph index, accent flag, drift phase, size jitter
+layout(location = 0) in vec4 aSeed;
+layout(location = 1) in vec2 aMeta;
 uniform float uTime;
-uniform vec2 uSize;     // canvas size in CSS pixels
-uniform vec4 uBand;     // centre y at the left, centre y at the right, half-width at the left, half-width at the right
-uniform vec4 uCopy;     // left, top, right, bottom of the copy block
-uniform float uFloor;   // top of the strip under the hero
-uniform vec3 uPointer;  // x, y, strength
+uniform float uAspect;
+uniform float uAngle;
+uniform float uLength;
+uniform float uPx;
+uniform vec2 uOffset;
+uniform vec3 uPointer;
 uniform float uIntro;
+uniform float uScroll;
 out float vAlpha;
 out float vGlyph;
 out float vKind;
-out vec2 vUv;
+
+// Sum of sine potentials. Each term contributes its curl, so the field has no
+// sources or sinks and particles never bunch up or thin out.
+vec2 swirl(vec2 p, float t) {
+  vec2 v = vec2(0.0);
+  vec2 k;
+  k = vec2(1.3, 0.7);   v += 0.50 * cos(dot(p, k) + t * 0.31) * vec2(k.y, -k.x);
+  k = vec2(-0.9, 1.9);  v += 0.32 * cos(dot(p, k) - t * 0.23 + 1.7) * vec2(k.y, -k.x);
+  k = vec2(2.6, -1.4);  v += 0.20 * cos(dot(p, k) + t * 0.41 + 3.1) * vec2(k.y, -k.x);
+  k = vec2(-3.1, -2.7); v += 0.12 * cos(dot(p, k) - t * 0.37 + 4.4) * vec2(k.y, -k.x);
+  k = vec2(4.9, 3.8);   v += 0.07 * cos(dot(p, k) + t * 0.53 + 0.9) * vec2(k.y, -k.x);
+  return v;
+}
 
 void main() {
-  float depth = aSeed.z;
+  float t = uTime;
+  float speed = 0.011 + 0.017 * aSeed.w;
+  float s = fract(aSeed.x + t * speed);
+  float along = mix(-uLength, uLength, s);
 
-  // Left to right at a steady pace. Nearer glyphs cross sooner.
-  float period = mix(54.0, 23.0, depth);
-  float s = fract(aSeed.x + uTime / period);
-  float u = mix(-0.04, 1.04, s);
-  float x = u * uSize.x;
-
-  // The band starts narrow under the copy and opens out behind the terminal.
-  float centre = mix(uBand.x, uBand.y, smoothstep(0.0, 0.72, u));
-  float halfWidth = mix(uBand.z, uBand.w, smoothstep(0.06, 0.8, u));
+  float centre = 0.24 * sin(along * 1.25 + t * 0.11) + 0.09 * sin(along * 3.1 - t * 0.19 + 1.3);
+  float spread = 0.16 + 0.15 * pow(sin(along * 0.9 + t * 0.13 + 0.6), 2.0);
   float g = aSeed.y * 2.0 - 1.0;
-  float lateral = sign(g) * pow(abs(g), 1.5);
-  float y = centre + lateral * halfWidth;
+  float lateral = sign(g) * pow(abs(g), 1.7);
 
-  // A slow rise and fall, so the stream breathes without eddies.
-  y += sin(uTime * (0.16 + 0.2 * aSeed.w) + aMeta.z * 6.2831853 + u * 4.0) * mix(3.0, 9.0, depth);
+  vec2 p = vec2(along, centre + lateral * spread);
+  vec2 w = swirl(p * 1.1, t);
+  p += w * 0.08;
+  p += swirl(p * 2.3 + w * 0.3, t * 1.3) * 0.024;
 
-  // The pointer nudges nearby glyphs aside.
-  vec2 pos = vec2(x, y);
-  vec2 d = pos - uPointer.xy;
-  float r = length(d);
-  pos += (d / max(r, 0.001)) * exp(-(r * r) / 12100.0) * uPointer.z * 22.0;
+  float ca = cos(uAngle);
+  float sa = sin(uAngle);
+  p = vec2(ca * p.x - sa * p.y, sa * p.x + ca * p.y) + uOffset;
 
-  float size = mix(7.0, 14.0, depth) * aMeta.w;
-  vec2 p = pos + aCorner * size;
-  gl_Position = vec4(p.x / uSize.x * 2.0 - 1.0, 1.0 - p.y / uSize.y * 2.0, 0.0, 1.0);
+  // The pointer parts the stream and spins it slightly, like a finger in water.
+  vec2 d = p - uPointer.xy;
+  float r2 = dot(d, d);
+  float push = exp(-r2 / 0.05) * uPointer.z;
+  vec2 dn = d / max(sqrt(r2), 0.0001);
+  p += (dn * 0.12 + vec2(-dn.y, dn.x) * 0.1) * push;
 
-  // Thinner at the rim of the band, and faded in and out at the two ends.
-  float rim = 1.0 - smoothstep(0.55, 1.0, abs(g));
-  float ends = smoothstep(0.0, 0.06, s) * (1.0 - smoothstep(0.94, 1.0, s));
-  // Nothing is drawn over the copy or the strip.
-  float margin = 48.0;
-  float inX = smoothstep(uCopy.x - margin, uCopy.x, pos.x) * (1.0 - smoothstep(uCopy.z, uCopy.z + margin, pos.x));
-  float inY = smoothstep(uCopy.y - margin, uCopy.y, pos.y) * (1.0 - smoothstep(uCopy.w, uCopy.w + margin, pos.y));
-  float clear = 1.0 - inX * inY;
-  float aboveFloor = 1.0 - smoothstep(uFloor - 40.0, uFloor - 4.0, pos.y);
+  // Intro gathers the stream from a scatter; scrolling away lets it go again.
+  float theta = aSeed.w * 6.2831853 + aSeed.z * 3.0;
+  vec2 dir = vec2(cos(theta), sin(theta)) * (0.5 + 1.2 * aSeed.z);
+  float intro = clamp((uIntro - aSeed.x * 0.35) / 0.65, 0.0, 1.0);
+  intro = 1.0 - pow(1.0 - intro, 4.0);
+  p += dir * ((1.0 - intro) * 1.4 + uScroll * uScroll * 0.9);
 
-  float packed = mix(0.6, 1.0, smoothstep(0.05, 0.6, u));
-  vAlpha = mix(0.14, 0.95, depth * depth) * mix(0.35, 1.0, rim) * ends * clear * aboveFloor * packed * uIntro;
+  float depth = aSeed.z;
+  float edge = 1.0 - smoothstep(0.45, 1.0, abs(g));
+  float ends = smoothstep(0.0, 0.07, s) * (1.0 - smoothstep(0.93, 1.0, s));
+  float alpha = mix(0.14, 0.86, depth * depth) * mix(0.22, 1.0, edge);
+  alpha = mix(alpha, min(1.0, alpha * 1.7 + 0.22), aMeta.y);
+  alpha = (alpha + push * 0.45) * ends * intro * (1.0 - uScroll);
+
+  vAlpha = clamp(alpha, 0.0, 1.0);
   vGlyph = aMeta.x;
   vKind = aMeta.y;
-  vUv = aCorner + 0.5;
+  gl_Position = vec4(p.x / uAspect, p.y, 0.0, 1.0);
+  gl_PointSize = uPx * mix(0.55, 1.35, depth) * mix(0.72, 1.0, edge) * (1.0 + push * 0.45);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -94,48 +102,30 @@ uniform vec3 uAccent;
 in float vAlpha;
 in float vGlyph;
 in float vKind;
-in vec2 vUv;
 out vec4 outColor;
 void main() {
-  float a = texture(uAtlas, vec2((vGlyph + vUv.x) / uGlyphs, vUv.y)).a * vAlpha;
+  vec2 uv = vec2((gl_PointCoord.x + vGlyph) / uGlyphs, gl_PointCoord.y);
+  float a = texture(uAtlas, uv).a * vAlpha;
   if (a < 0.004) discard;
-  vec3 colour = vKind > 0.5 ? uAccent : uInk;
+  vec3 colour = mix(uInk, uAccent, vKind);
   outColor = vec4(colour * a, a);
 }`;
 
 const UNIFORMS = [
   "uTime",
-  "uSize",
-  "uBand",
-  "uCopy",
-  "uFloor",
+  "uAspect",
+  "uAngle",
+  "uLength",
+  "uPx",
+  "uOffset",
   "uPointer",
   "uIntro",
+  "uScroll",
   "uAtlas",
   "uGlyphs",
   "uInk",
   "uAccent",
 ] as const;
-
-const STRIDE = 8;
-
-/** One row per glyph: where it rides in the stream and which character it is. */
-function buildInstances(count: number) {
-  const random = mulberry32(20261121);
-  const out = new Float32Array(count * STRIDE);
-  for (let i = 0; i < count; i++) {
-    const at = i * STRIDE;
-    out[at] = random(); // phase along the stream
-    out[at + 1] = random(); // lateral position in the band
-    out[at + 2] = random(); // depth
-    out[at + 3] = random(); // drift rate
-    out[at + 4] = Math.floor(random() * GLYPHS.length);
-    out[at + 5] = random() < 0.03 ? 1 : 0; // a few in the accent colour
-    out[at + 6] = random(); // drift phase
-    out[at + 7] = 0.85 + random() * 0.3; // size jitter
-  }
-  return out;
-}
 
 export function HeroField({ className }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -144,11 +134,10 @@ export function HeroField({ className }: { className?: string }) {
     const canvas = ref.current;
     if (!canvas) return;
     const host = canvas.parentElement ?? canvas;
-    let cleanup = () => {};
     let disposed = false;
+    let cleanup = () => {};
 
     const start = async () => {
-      // The glyphs are drawn in the site's mono face, so wait until it is usable.
       await fontsReady();
       if (disposed) return;
       const gl = canvas.getContext("webgl2", {
@@ -157,12 +146,12 @@ export function HeroField({ className }: { className?: string }) {
         depth: false,
         stencil: false,
         premultipliedAlpha: true,
-        powerPreference: "low-power",
       });
       if (!gl) {
         canvas.dataset.state = "unsupported";
         return;
       }
+
       let program: WebGLProgram;
       try {
         // The shaders compile off the main thread where the browser allows it.
@@ -175,31 +164,42 @@ export function HeroField({ className }: { className?: string }) {
         gl.deleteProgram(program);
         return;
       }
-      setup(gl, program);
-    };
-
-    const setup = (gl: WebGL2RenderingContext, program: WebGLProgram) => {
       const u = uniforms(gl, program, UNIFORMS);
-      const still = reducedMotion();
-
-      const vao = gl.createVertexArray();
-      gl.bindVertexArray(vao);
-      const quad = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      const instances = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, STRIDE * 4, 0);
-      gl.vertexAttribDivisor(1, 1);
-      gl.enableVertexAttribArray(2);
-      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, STRIDE * 4, 16);
-      gl.vertexAttribDivisor(2, 1);
 
       const family = getComputedStyle(canvas).fontFamily || "monospace";
-      const atlas = textureFromCanvas(gl, glyphAtlas(GLYPHS, family, 48, 500));
+      const atlas = textureFromCanvas(gl, glyphAtlas(GLYPHS, family, 64, 500));
+
+      const still = reducedMotion();
+      const coarse = window.matchMedia("(pointer: coarse)").matches;
+      const rect0 = canvas.getBoundingClientRect();
+      const count = Math.round(
+        Math.min(coarse ? 5200 : 12500, Math.max(3200, (rect0.width * rect0.height) / 92)),
+      );
+
+      const random = mulberry32(20261121);
+      const data = new Float32Array(count * 6);
+      for (let i = 0; i < count; i++) {
+        const o = i * 6;
+        data[o] = random();
+        data[o + 1] = random();
+        data[o + 2] = random();
+        data[o + 3] = random();
+        const accent = random() < 0.055;
+        // Accent particles are always a plus sign; the rest draw from the whole set,
+        // weighted toward plus and minus so the stream reads as a diff.
+        const pick = random();
+        data[o + 4] = accent ? 0 : pick < 0.5 ? Math.floor(random() * 4) : 4 + Math.floor(random() * 12);
+        data[o + 5] = accent ? 1 : 0;
+      }
+      const vao = gl.createVertexArray();
+      const buffer = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16);
 
       gl.useProgram(program);
       gl.disable(gl.DEPTH_TEST);
@@ -210,95 +210,53 @@ export function HeroField({ className }: { className?: string }) {
       gl.bindTexture(gl.TEXTURE_2D, atlas);
       gl.uniform1i(u.uAtlas, 0);
       gl.uniform1f(u.uGlyphs, GLYPHS.length);
-      gl.uniform3f(u.uInk, 0.96, 0.96, 0.97);
-      gl.uniform3f(u.uAccent, 0.698, 0.525, 0.973);
+      gl.uniform3f(u.uInk, 1, 1, 1);
+      gl.uniform3f(u.uAccent, 0.67, 0.56, 1.0);
 
-      let count = 0;
-      let builtFor = 0;
-      let box = canvas.getBoundingClientRect();
-
-      // Where the stream runs, read from the hero's own layout so it follows any breakpoint.
-      const layout = () => {
-        const rect = canvas.getBoundingClientRect();
-        box = rect;
-        const part = (name: string) => host.querySelector<HTMLElement>(`[data-hero="${name}"]`)?.getBoundingClientRect();
-        const copy = part("copy");
-        const terminal = part("terminal");
-        const strip = part("strip");
-        const floor = strip ? strip.top - rect.top : rect.height;
-
-        // The copy block as it is actually filled: its column is wider than its text.
-        let copyBox = [-1, -1, -1, -1];
-        if (copy) {
-          let right = copy.left;
-          for (const el of host.querySelectorAll<HTMLElement>('[data-hero="copy"] [data-hero-text]')) {
-            right = Math.max(right, el.getBoundingClientRect().right);
-          }
-          if (right === copy.left) right = copy.right;
-          copyBox = [copy.left - rect.left - 8, copy.top - rect.top - 8, right - rect.left + 8, copy.bottom - rect.top + 8];
-        }
-
-        const sideBySide = Boolean(copy && terminal && terminal.left >= copy.left + copy.width * 0.5);
-        let band: [number, number, number, number];
-        if (terminal && sideBySide && copy) {
-          // Starts in the gap between the copy and the strip, rises to the terminal.
-          const gapTop = copy.bottom - rect.top;
-          const gap = Math.max(60, floor - gapTop);
-          const end = terminal.top - rect.top + terminal.height / 2;
-          band = [gapTop + gap * 0.5, end, Math.max(18, gap * 0.36), terminal.height * 0.66];
-        } else if (terminal) {
-          // Stacked layout: the stream runs level, behind and around the terminal.
-          const mid = terminal.top - rect.top + terminal.height / 2;
-          band = [mid, mid, terminal.height * 0.62, terminal.height * 0.62];
-        } else {
-          band = [rect.height * 0.72, rect.height * 0.5, rect.height * 0.08, rect.height * 0.24];
-        }
-
-        gl.uniform2f(u.uSize, rect.width, rect.height);
-        gl.uniform4f(u.uBand, band[0], band[1], band[2], band[3]);
-        gl.uniform4f(u.uCopy, copyBox[0], copyBox[1], copyBox[2], copyBox[3]);
-        gl.uniform1f(u.uFloor, floor);
-      };
-
+      let width = 1;
+      let height = 1;
+      let dpr = 1;
+      let aspect = 1;
       const resize = () => {
         const rect = canvas.getBoundingClientRect();
-        if (rect.width < 2 || rect.height < 2) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const width = Math.round(rect.width * dpr);
-        const height = Math.round(rect.height * dpr);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = Math.max(1, Math.round(rect.width * dpr));
+        height = Math.max(1, Math.round(rect.height * dpr));
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
           canvas.height = height;
         }
-        // Density follows the area, so a phone gets a lighter stream than a desktop.
-        const wanted = Math.round(Math.max(420, Math.min(2800, (rect.width * rect.height) / 520)));
-        if (wanted !== builtFor) {
-          builtFor = wanted;
-          count = wanted;
-          gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-          gl.bufferData(gl.ARRAY_BUFFER, buildInstances(wanted), gl.STATIC_DRAW);
-        }
+        aspect = width / height;
+        const portrait = aspect < 0.95;
         gl.viewport(0, 0, width, height);
-        layout();
-        if (!running) draw(performance.now());
+        gl.uniform1f(u.uAspect, aspect);
+        gl.uniform1f(u.uAngle, portrait ? 1.08 : 0.2);
+        gl.uniform1f(u.uLength, Math.hypot(aspect, 1) * 1.1);
+        gl.uniform2f(u.uOffset, portrait ? 0.0 : aspect * 0.14, portrait ? -0.18 : -0.04);
+        gl.uniform1f(u.uPx, (rect.width < 700 ? 10.5 : 12.5) * dpr);
+        if (still || !running) draw(performance.now());
       };
 
       // Pointer state, eased on the CPU so the stream closes behind the cursor.
-      const pointer = { x: -9999, y: -9999, tx: -9999, ty: -9999, strength: 0, target: 0, moved: 0 };
+      const pointer = { x: 0, y: 0, tx: 0, ty: 0, strength: 0, target: 0, lastMove: 0 };
       const onPointer = (event: PointerEvent) => {
         if (event.pointerType === "touch") return;
-        pointer.tx = event.clientX - box.left;
-        pointer.ty = event.clientY - box.top;
+        const rect = canvas.getBoundingClientRect();
+        pointer.tx = ((event.clientX - rect.left) / rect.width) * 2 * aspect - aspect;
+        pointer.ty = -(((event.clientY - rect.top) / rect.height) * 2 - 1);
         pointer.target = 1;
-        pointer.moved = performance.now();
+        pointer.lastMove = performance.now();
         if (pointer.strength < 0.02) {
           pointer.x = pointer.tx;
           pointer.y = pointer.ty;
         }
       };
-      // The canvas scrolls with the page, so its box is re-read after scrolling.
+
+      let scrollTarget = 0;
+      let scroll = 0;
       const onScroll = () => {
-        box = canvas.getBoundingClientRect();
+        const rect = canvas.getBoundingClientRect();
+        scrollTarget = clamp01(-rect.top / Math.max(1, rect.height * 0.85));
       };
 
       let running = false;
@@ -306,9 +264,7 @@ export function HeroField({ className }: { className?: string }) {
       let raf = 0;
       let visible = true;
       let last = 0;
-      // Reduced motion draws one settled frame. Otherwise the clock starts mid-stream,
-      // so the first frame is already a full band and not an empty one filling up.
-      let clock = 41.5;
+      let clock = still ? 41.5 : 7.0;
       let intro = still ? 1 : 0;
       const born = performance.now();
 
@@ -317,17 +273,19 @@ export function HeroField({ className }: { className?: string }) {
         last = now;
         if (!still) {
           clock += dt / 1000;
-          intro = clamp01((now - born) / 1400);
-          if (now - pointer.moved > 1400) pointer.target = 0;
+          intro = clamp01((now - born - 150) / 2600);
+          if (now - pointer.lastMove > 1400) pointer.target = 0;
           pointer.strength = damp(pointer.strength, pointer.target, dt, pointer.target ? 180 : 620);
           pointer.x = damp(pointer.x, pointer.tx, dt, 110);
           pointer.y = damp(pointer.y, pointer.ty, dt, 110);
+          scroll = damp(scroll, scrollTarget, dt, 160);
         }
-        gl.uniform1f(u.uTime, clock);
-        gl.uniform1f(u.uIntro, intro);
-        gl.uniform3f(u.uPointer, pointer.x, pointer.y, pointer.strength);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+        gl!.uniform1f(u.uTime, clock);
+        gl!.uniform1f(u.uIntro, intro);
+        gl!.uniform1f(u.uScroll, scroll);
+        gl!.uniform3f(u.uPointer, pointer.x, pointer.y, pointer.strength);
+        gl!.clear(gl!.COLOR_BUFFER_BIT);
+        gl!.drawArrays(gl!.POINTS, 0, count);
       }
 
       const loop = (now: number) => {
@@ -348,11 +306,8 @@ export function HeroField({ className }: { className?: string }) {
         raf = 0;
       };
 
-      // The copy and terminal settle after their entrance, and fonts can reflow them:
-      // observing the host and its measured parts keeps the band where the layout is.
       const resizeObserver = new ResizeObserver(resize);
       resizeObserver.observe(canvas);
-      for (const el of host.querySelectorAll<HTMLElement>("[data-hero]")) resizeObserver.observe(el);
       const io = new IntersectionObserver(([entry]) => {
         visible = entry.isIntersecting;
         if (visible) play();
@@ -370,34 +325,33 @@ export function HeroField({ className }: { className?: string }) {
         canvas.dataset.state = "unsupported";
       };
       canvas.addEventListener("webglcontextlost", onLost);
-      // The terminal rises into place for a second and a half; measure again once it has landed.
-      const settle = window.setTimeout(layout, 2200);
 
       resize();
+      onScroll();
       draw(performance.now());
       canvas.dataset.state = "ready";
       play();
 
       cleanup = () => {
         pause();
-        window.clearTimeout(settle);
         resizeObserver.disconnect();
         io.disconnect();
         document.removeEventListener("visibilitychange", onVisibility);
         host.removeEventListener("pointermove", onPointer as EventListener);
         window.removeEventListener("scroll", onScroll);
         canvas.removeEventListener("webglcontextlost", onLost);
-        gl.deleteTexture(atlas);
-        gl.deleteBuffer(quad);
-        gl.deleteBuffer(instances);
+        gl.deleteBuffer(buffer);
         gl.deleteVertexArray(vao);
+        gl.deleteTexture(atlas);
         gl.deleteProgram(program);
       };
     };
 
-    // Let the headline paint first; the field is decoration and can arrive a beat later.
+    // Let the headline paint first; the stream is decoration and can arrive a beat later.
     const hasIdle = typeof window.requestIdleCallback === "function";
-    const handle = hasIdle ? window.requestIdleCallback(() => void start(), { timeout: 900 }) : window.setTimeout(() => void start(), 120);
+    const handle = hasIdle
+      ? window.requestIdleCallback(() => void start(), { timeout: 900 })
+      : window.setTimeout(() => void start(), 120);
 
     return () => {
       disposed = true;

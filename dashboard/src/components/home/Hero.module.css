@@ -12,8 +12,8 @@
   position: relative;
 }
 
-/* The glyph stream. It keeps clear of the copy and the strip by itself (the canvas
-   measures both), so no mask is needed here. */
+/* The glyph stream. It crosses the whole hero, behind the copy and the terminal;
+   the scrim below keeps the copy readable over it. */
 .field {
   font-family: var(--font-mono);
   height: 100%;
@@ -35,9 +35,10 @@
   opacity: 0.6;
 }
 
-/* A soft falloff at the far right, so the stream leaves the band instead of being cut. */
 .scrim {
-  background: linear-gradient(270deg, rgba(10, 10, 12, 0.55) 0%, rgba(10, 10, 12, 0) 9%);
+  background:
+    linear-gradient(90deg, rgba(10, 10, 12, 0.9) 0%, rgba(10, 10, 12, 0.62) 30%, rgba(10, 10, 12, 0) 58%),
+    linear-gradient(0deg, rgba(10, 10, 12, 0.85) 0%, rgba(10, 10, 12, 0) 26%);
   inset: 0;
   pointer-events: none;
   position: absolute;
@@ -95,8 +96,6 @@
 
 .title {
   color: #fff;
-  /* As wide as its text, so the stream behind the hero knows where the headline ends. */
-  width: fit-content;
   /* Sized so each half of the headline holds one line beside the terminal. */
   font-size: clamp(2.5rem, 4.35vw, 4rem);
   font-weight: 500;
@@ -201,7 +200,7 @@
     grid-column: 1 / -1;
   }
   .scrim {
-    background: none;
+    background: linear-gradient(180deg, rgba(10, 10, 12, 0.82) 0%, rgba(10, 10, 12, 0.5) 48%, rgba(10, 10, 12, 0.86) 100%);
   }
   .terminal {
     max-width: 720px;

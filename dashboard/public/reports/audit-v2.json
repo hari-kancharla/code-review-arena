@@ -1,11 +1,12 @@
 {
   "schema_version": "1.0",
   "title": "Detection Is Not Validation: Audit Pack v2 Results",
-  "generated_at": "2026-06-18T22:40:56.085855+00:00",
+  "generated_at": "2026-11-21T16:23:36.100950+00:00",
   "empty": false,
   "summary": {
     "benchmark_pack": "audit_v2",
     "run_count": 2,
+    "excluded_run_count": 30,
     "case_count": 10,
     "reviewers_tested": [
       "reference-patch",
@@ -13,6 +14,7 @@
     ],
     "biggest_detection_validation_gap": {
       "reviewer": "shallow-patch",
+      "metric": "validated_case_rate",
       "gap": 1.0
     }
   },
@@ -32,14 +34,50 @@
       "bug_completeness_rate": 1.0,
       "supported_claim_rate": 1.0,
       "deterministic_pass_rate": 1.0,
+      "validated_eligible_case_count": 10,
       "patch_apply_rate": 1.0,
       "test_pass_rate": 1.0,
       "structural_pass_rate": null,
       "false_positives_per_case": 0.0,
       "cost_per_validated_fix": 0.0,
       "latency_per_case_ms": 0.0,
-      "run_id": "2026-06-18_18-35-35",
-      "primary_failure_mode": null
+      "run_id": "2026-11-21_00-58-18",
+      "primary_failure_mode": null,
+      "run_status": "complete",
+      "pack_checksum_verified": true,
+      "reviewer_image_digest": null,
+      "pack_checksum": "92e03b217bbe3d07fb0b596e6d9459c82dc8e412c61846e82e9af556bba48bfd",
+      "snapshot_manifest_digest": "c1c0877189eff1f975818754ac9443ada0446932b67b57c9c7d52bfe20298763",
+      "execution_backend": "trusted-local",
+      "coverage_rate": 1.0,
+      "pack_digest_externally_verified": false,
+      "reviewer_oracle_reachable": true,
+      "non_exact_output_used": false,
+      "reviewer_config_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "reviewer_image_id": null,
+      "execution_images": [],
+      "execution_identity_verified": false,
+      "pre_review_execution_backend": "trusted-local",
+      "pre_review_static_analysis_backend": "none",
+      "pre_review_evidence_revealed": false,
+      "pack_release_envelope_sha256": null,
+      "pack_release_proof_required": false,
+      "pack_release_proof_verified": false,
+      "comparability": {
+        "policy_version": 3,
+        "assurance": "self_reported",
+        "official_verified": false,
+        "eligible": false,
+        "integrity_admissible": true,
+        "reasons": [
+          "candidate_test_evidence_untrusted",
+          "dirty_or_unknown_harness",
+          "execution_image_identity_unverified",
+          "execution_not_docker",
+          "pack_digest_not_externally_verified",
+          "reviewer_oracle_reachable_or_unknown"
+        ]
+      }
     },
     {
       "reviewer": "shallow-patch",
@@ -56,14 +94,50 @@
       "bug_completeness_rate": 1.0,
       "supported_claim_rate": 1.0,
       "deterministic_pass_rate": 0.0,
+      "validated_eligible_case_count": 10,
       "patch_apply_rate": 1.0,
       "test_pass_rate": 0.0,
       "structural_pass_rate": null,
       "false_positives_per_case": 0.0,
       "cost_per_validated_fix": null,
       "latency_per_case_ms": 0.0,
-      "run_id": "2026-06-18_18-35-38",
-      "primary_failure_mode": "tests_failed"
+      "run_id": "2026-11-21_11-23-07",
+      "primary_failure_mode": "tests_failed",
+      "run_status": "complete",
+      "pack_checksum_verified": true,
+      "reviewer_image_digest": null,
+      "pack_checksum": "92e03b217bbe3d07fb0b596e6d9459c82dc8e412c61846e82e9af556bba48bfd",
+      "snapshot_manifest_digest": "c1c0877189eff1f975818754ac9443ada0446932b67b57c9c7d52bfe20298763",
+      "execution_backend": "trusted-local",
+      "coverage_rate": 1.0,
+      "pack_digest_externally_verified": false,
+      "reviewer_oracle_reachable": true,
+      "non_exact_output_used": false,
+      "reviewer_config_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "reviewer_image_id": null,
+      "execution_images": [],
+      "execution_identity_verified": false,
+      "pre_review_execution_backend": "trusted-local",
+      "pre_review_static_analysis_backend": "none",
+      "pre_review_evidence_revealed": false,
+      "pack_release_envelope_sha256": null,
+      "pack_release_proof_required": false,
+      "pack_release_proof_verified": false,
+      "comparability": {
+        "policy_version": 3,
+        "assurance": "self_reported",
+        "official_verified": false,
+        "eligible": false,
+        "integrity_admissible": true,
+        "reasons": [
+          "candidate_test_evidence_untrusted",
+          "dirty_or_unknown_harness",
+          "execution_image_identity_unverified",
+          "execution_not_docker",
+          "pack_digest_not_externally_verified",
+          "reviewer_oracle_reachable_or_unknown"
+        ]
+      }
     }
   ],
   "gaps": [
@@ -73,8 +147,10 @@
       "mode": "full",
       "detection_f_beta": 1.0,
       "validated_f_beta": 0.0,
+      "validated_case_rate": 0.0,
+      "gap_metric": "validated_case_rate",
       "gap": 1.0,
-      "run_id": "2026-06-18_18-35-38"
+      "run_id": "2026-11-21_11-23-07"
     }
   ],
   "failure_modes": {

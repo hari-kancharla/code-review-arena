@@ -193,6 +193,13 @@
   color: var(--fg-body);
 }
 
+/* Large desktops get a wider column, so figures and grids use the extra room.
+   Paragraph measures are capped in ch elsewhere and do not grow with it. */
+@media (min-width: 1700px) {
+  :root {
+    --container: 1536px;
+  }
+}
 @media (max-width: 1439px) {
   :root {
     --margin: 40px;

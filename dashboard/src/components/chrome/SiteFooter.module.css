@@ -7,24 +7,28 @@
 
 /* ---- The wordmark stage ---------------------------------------------------- */
 
+/* The wordmark runs edge to edge on large screens, past the content column. The
+   label row above it stays on the column. */
 .stage {
   margin-inline: auto;
   padding-top: clamp(40px, 6vw, 88px);
-  width: min(100% - var(--margin) * 2, var(--container));
+  width: min(100% - var(--margin) * 2, 2304px);
 }
 .stageMeta {
   border-bottom: 1px solid var(--line);
   display: flex;
   gap: var(--s-4);
   justify-content: space-between;
+  margin-inline: auto;
   padding-bottom: 12px;
+  width: min(100%, var(--container));
 }
 .stageMeta span:last-child {
   text-align: right;
 }
 .wordmark {
   container-type: size;
-  height: clamp(120px, 25.5vw, 370px);
+  height: clamp(120px, 25.5vw, 620px);
   margin-top: clamp(16px, 2.4vw, 36px);
   position: relative;
 }

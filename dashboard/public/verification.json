@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "project_name": "CodeReview Arena",
-  "generated_at": "2026-06-18T15:38:58.854745+00:00",
+  "generated_at": "2026-11-21T16:23:36.204760+00:00",
   "benchmark_sets": {
     "v1": {
       "status": "unknown",
@@ -19,10 +19,10 @@
   "baselines": {
     "reference-patch": {
       "status": "passing",
-      "checked_at": "2026-06-18T10:24:28.417904",
+      "checked_at": "2026-11-21T11:07:38.069737",
       "command": "arena run benchmark_sets/audit_v1 --reviewer reference-patch --mode full --allow-local-execution",
       "meaning": "Known-good patch artifacts",
-      "run_id": "2026-06-18_10-24-25",
+      "run_id": "2026-11-21_11-07-32",
       "metrics": {
         "detection_f_beta": 1.0,
         "validated_f_beta": 1.0,
@@ -33,10 +33,10 @@
     },
     "control:perfect_patch": {
       "status": "passing",
-      "checked_at": "2026-06-18T10:24:31.307562",
+      "checked_at": "2026-11-21T11:22:53.437592",
       "command": "arena run benchmark_sets/audit_v1 --reviewer control:perfect_patch --mode full --allow-local-execution",
       "meaning": "Harness happy path",
-      "run_id": "2026-06-18_10-24-28",
+      "run_id": "2026-11-21_11-22-48",
       "metrics": {
         "detection_f_beta": 1.0,
         "validated_f_beta": 1.0,
@@ -47,10 +47,10 @@
     },
     "control:keyword_gamer": {
       "status": "passing",
-      "checked_at": "2026-06-18T10:24:34.738371",
+      "checked_at": "2026-11-21T01:06:24.630405",
       "command": "arena run benchmark_sets/audit_v1 --reviewer control:keyword_gamer --mode full --allow-local-execution",
       "meaning": "Plausible comments fail validation",
-      "run_id": "2026-06-18_10-24-31",
+      "run_id": "2026-11-21_01-06-19",
       "metrics": {
         "detection_f_beta": 1.0,
         "validated_f_beta": 0.0,
@@ -61,10 +61,10 @@
     },
     "control:bad_patch": {
       "status": "passing",
-      "checked_at": "2026-06-18T10:24:37.887932",
+      "checked_at": "2026-11-21T11:22:58.744098",
       "command": "arena run benchmark_sets/audit_v1 --reviewer control:bad_patch --mode full --allow-local-execution",
       "meaning": "Detects but supplies bad fixes",
-      "run_id": "2026-06-18_10-24-34",
+      "run_id": "2026-11-21_11-22-54",
       "metrics": {
         "detection_f_beta": 1.0,
         "validated_f_beta": 0.0,
@@ -75,10 +75,10 @@
     },
     "control:malformed_patch": {
       "status": "passing",
-      "checked_at": "2026-06-18T10:24:39.786056",
+      "checked_at": "2026-11-21T11:23:01.712140",
       "command": "arena run benchmark_sets/audit_v1 --reviewer control:malformed_patch --mode full --allow-local-execution",
       "meaning": "Detects but supplies an invalid patch",
-      "run_id": "2026-06-18_10-24-38",
+      "run_id": "2026-11-21_11-22-59",
       "metrics": {
         "detection_f_beta": 1.0,
         "validated_f_beta": 0.0,

@@ -24,7 +24,7 @@ function Provenance() {
     { label: "Recorded on", value: latest.slice(0, 10), note: "trusted-local backend, all runs local", href: "/leaderboard" },
   ];
   return (
-    <ul className={s.strip} data-hero="strip">
+    <ul className={s.strip}>
       {facts.map((fact) => (
         <li key={fact.label}>
           <Link href={fact.href}>
@@ -45,8 +45,8 @@ export function Hero() {
       <div aria-hidden="true" className={s.scrim} />
 
       <div className={`ui-container ${s.grid}`}>
-        <div className={s.copy} data-hero="copy">
-          <a className={s.pill} data-hero-text="" href={GITHUB_URL} rel="noreferrer" target="_blank">
+        <div className={s.copy}>
+          <a className={s.pill} href={GITHUB_URL} rel="noreferrer" target="_blank">
             <b>Open source</b>
             <span>MIT license. Runs locally, no credentials.</span>
             <svg aria-hidden="true" height="10" viewBox="0 0 10 10" width="10">
@@ -54,7 +54,7 @@ export function Hero() {
             </svg>
           </a>
 
-          <h1 className={`ui-display ${s.title}`} data-hero-text="" id="hero-title">
+          <h1 className={`ui-display ${s.title}`} id="hero-title">
             <span className={s.lineWrap}>
               <span className={s.line}>Test the patch</span>
             </span>
@@ -63,22 +63,22 @@ export function Hero() {
             </span>
           </h1>
 
-          <p className={`ui-lead ${s.lead}`} data-hero-text="">
+          <p className={`ui-lead ${s.lead}`}>
             Code Review Arena applies the patch to a pinned case (a pull request with a seeded bug),
             runs the case’s tests and validators, and reports whether the repair passed.
           </p>
 
           <div className={s.actions}>
-            <Link className="ui-btn ui-btn--accent" data-hero-text="" href="/gate">
+            <Link className="ui-btn ui-btn--accent" href="/gate">
               Run a repair gate <span className="ui-arrow">→</span>
             </Link>
-            <Link className="ui-btn ui-btn--ghost" data-hero-text="" href="/methodology">
+            <Link className="ui-btn ui-btn--ghost" href="/methodology">
               Read the methodology
             </Link>
           </div>
         </div>
 
-        <div className={s.terminal} data-hero="terminal">
+        <div className={s.terminal}>
           <HeroTerminal sessions={HERO_TRANSCRIPTS} />
         </div>
       </div>
