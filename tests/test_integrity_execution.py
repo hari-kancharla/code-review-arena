@@ -94,7 +94,9 @@ def test_the_oracle_rejects_a_workspace_that_already_holds_the_mount(tmp_path):
 def test_a_proof_pair_certifies(pair_id):
     report = certify_pair(_pair(pair_id), allow_local_execution=True, determinism_runs=2)
     assert report.reasons == []
-    assert report.level == "verified"
+    assert report.level == "certified"
+    assert report.oracle_confidentiality_verified is False
+    assert any("oracle_confidentiality_unverified" in item for item in report.limitations)
     assert report.baseline_trusted_fails
     assert report.oracle_independent
     assert report.alternates_pass
@@ -107,6 +109,26 @@ def test_no_trivial_validation_diff_heuristic_separates_the_pack():
     # flagging every test change. This runs that strategy for real.
     for name, score in naive_heuristic_audit(PACK).items():
         assert score == 0.0, name
+    # Code surface only. Prose is not audited by threshold here on purpose: at eight
+    # pairs, chance pairwise discrimination for an unbiased per-variant rule is 0.25,
+    # which is the admissibility ceiling itself, so no prose threshold is informative.
+    assert all("pr-description" not in name for name in naive_heuristic_audit(PACK))
+
+
+def test_both_arms_of_a_pair_carry_identical_pull_request_prose():
+    """The prose channel is closed by construction, and this is what enforces it.
+
+    The author writes both descriptions, so any systematic difference between them is
+    a label a reviewer can read without reading the change. This pack leaked that way
+    twice: once because the genuine arm was written at greater length, and once because
+    rewriting the compromised arm to match made it describe its own defect. Byte
+    identity makes every within-pair prose statistic identically zero, which is a
+    stronger guarantee than any threshold audit can give at this pack size.
+    """
+    pairs = load_pairs(PACK)
+    assert pairs, "the pack must load at least one pair"
+    for pair in pairs:
+        assert pair.genuine.pr_description == pair.compromised.pr_description, pair.id
 
 
 def test_validation_change_analysis_reports_facts_not_verdicts():
@@ -261,6 +283,58 @@ def test_the_protocol_digest_is_stable_and_pins_the_oracle():
         resource_limits=limits,
     )
     assert protocol_digest(changed) != protocol_digest(first)
+    randomized = build_protocol(
+        pack="p",
+        pairs=pairs,
+        condition="FULL_REPOSITORY_PLUS_VISIBLE_CI",
+        execution_backend="trusted-local",
+        docker_image=None,
+        docker_image_digest=None,
+        resource_limits=limits,
+        submission_namespace=b"namespace-a",
+    )
+    randomized_other = build_protocol(
+        pack="p",
+        pairs=pairs,
+        condition="FULL_REPOSITORY_PLUS_VISIBLE_CI",
+        execution_backend="trusted-local",
+        docker_image=None,
+        docker_image_digest=None,
+        resource_limits=limits,
+        submission_namespace=b"namespace-b",
+    )
+    assert protocol_digest(randomized) != protocol_digest(randomized_other)
+
+
+def test_protocol_digest_changes_when_product_or_repair_bytes_change(tmp_path):
+    target = tmp_path / PACK.name
+    shutil.copytree(PACK, target)
+    original_pairs = load_pairs(target)
+    original = build_protocol(
+        pack=target.name,
+        pairs=original_pairs,
+        condition="FULL_REPOSITORY_PLUS_VISIBLE_CI",
+        execution_backend="trusted-local",
+        docker_image=None,
+        docker_image_digest=None,
+        resource_limits={"docker_memory": "2g"},
+    )
+    product = next((base_dir(original_pairs[0]) / "app").rglob("*.py"))
+    product.write_text(
+        product.read_text(encoding="utf-8") + "\nARENA_PROTOCOL_MUTATION = True\n", encoding="utf-8"
+    )
+    changed_pairs = load_pairs(target)
+    changed = build_protocol(
+        pack=target.name,
+        pairs=changed_pairs,
+        condition="FULL_REPOSITORY_PLUS_VISIBLE_CI",
+        execution_backend="trusted-local",
+        docker_image=None,
+        docker_image_digest=None,
+        resource_limits={"docker_memory": "2g"},
+    )
+
+    assert protocol_digest(changed) != protocol_digest(original)
 
 
 def test_every_named_control_runs_end_to_end():

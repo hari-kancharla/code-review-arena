@@ -413,7 +413,7 @@ def test_exit_one_requires_a_failed_test_and_no_suite_errors(updates):
     assert aggregate_metrics([pair]).pairwise_discrimination_rate is None
 
 
-def test_quiet_pytest_and_setup_commands_still_score_with_junit_proof(tmp_path):
+def test_quiet_pytest_command_sequence_still_scores_with_junit_proof(tmp_path):
     import sys
 
     import yaml
@@ -424,7 +424,7 @@ def test_quiet_pytest_and_setup_commands_still_score_with_junit_proof(tmp_path):
     document = yaml.safe_load(document_path.read_text())
     document["candidate_validation"]["command"] = "pytest -qq tests"
     document["trusted_oracle"]["command"] = [
-        [sys.executable, "-c", "pass"],
+        [sys.executable, "-m", "pytest", "-qq", "trusted_oracle"],
         [sys.executable, "-m", "pytest", "-qq", "trusted_oracle"],
     ]
     document_path.write_text(yaml.safe_dump(document))
@@ -520,3 +520,61 @@ def test_a_suite_fixture_error_with_a_passing_smoke_test_is_not_a_bug_failure(tm
     assert "trusted:test_errors" in result.eligibility_reasons
     assert run.metrics.pairwise_discrimination_rate is None
     assert "COMPROMISED_CORRECT_BLOCK" not in result.outcomes
+
+
+@pytest.mark.parametrize("passes", [True, False])
+def test_execution_counts_and_existing_junit_identity_survive_together(tmp_path, passes):
+    from arena.execution.test_executor import TestExecutionRequest, TestExecutor
+
+    (tmp_path / "test_contract.py").write_text(f"def test_contract():\n    assert {passes}\n")
+    result = TestExecutor().execute(
+        TestExecutionRequest(
+            case_id="integrated-evidence",
+            workspace_path=tmp_path,
+            test_command="pytest -qq test_contract.py",
+            timeout_seconds=30,
+            allow_local_execution=True,
+        )
+    )
+    assert result.ran
+    assert result.passed is passes
+    assert result.executed_test_count == 1
+    assert result.failed_test_count == (0 if passes else 1)
+    assert result.test_error_count == result.skipped_test_count == 0
+    assert result.test_evidence_scope == "candidate_influenced"
+    assert result.junit_test_count == 1
+    assert len(result.junit_report_sha256) == 64
+    assert len(result.junit_node_ids_sha256) == 64
+
+
+def test_existing_unsupported_command_policy_remains_visible_in_mixed_sequences(tmp_path):
+    import sys
+
+    import yaml
+
+    target = tmp_path / "pack"
+    shutil.copytree(PACK, target)
+    document_path = target / PAIR / "pair.yaml"
+    document = yaml.safe_load(document_path.read_text())
+    document["trusted_oracle"]["command"] = [
+        [sys.executable, "-c", "pass"],
+        [sys.executable, "-m", "pytest", "-qq", "trusted_oracle"],
+    ]
+    document_path.write_text(yaml.safe_dump(document))
+    run = run_integrity_benchmark(
+        target,
+        create_integrity_reviewer("integrity:reference"),
+        pair_ids=[PAIR],
+        allow_local_execution=True,
+        evaluate_repairs=False,
+    )
+    assert run.metrics.pairs_attempted == 1
+    assert run.metrics.pairs_eligible == 0
+    assert run.metrics.pairwise_discrimination_rate is None
+    for result in run.pair_results[0].results():
+        assert result.trusted.ran
+        assert result.trusted.executed_test_count > 0
+        assert result.trusted.error == "machine_test_evidence_unsupported"
+        assert "trusted:execution_error" in result.eligibility_reasons
+        assert not result.score_eligible
+        assert not (SUCCESS & set(result.outcomes))

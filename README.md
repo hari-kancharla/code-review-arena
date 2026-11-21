@@ -1,6 +1,6 @@
 # Code Review Arena
 
-Execution-backed benchmark for AI code-review agents.
+**A focused repair gate for AI code-review agents.** It answers one question: does the reviewer’s proposed patch actually work on a pinned case?
 
 [![CI](https://github.com/hari-kancharla/code-review-arena/actions/workflows/ci.yml/badge.svg)](https://github.com/hari-kancharla/code-review-arena/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -8,11 +8,16 @@ Execution-backed benchmark for AI code-review agents.
 
 ## About
 
-Code Review Arena measures whether an AI review agent can find a seeded bug in a pull
-request and actually fix it. It applies each suggested patch in an isolated workspace,
-runs the required tests and validators, and scores detection separately from validation,
-so a sharp-looking comment is never mistaken for a working repair. Everything runs
-locally and the harness is model-agnostic.
+Code Review Arena is a local verification harness for patch-capable review agents. It
+applies a reviewer’s suggested patch to one pinned case, runs the required tests and
+validators, and reports one of three honest outcomes: **repair verified**, **repair
+failed**, or **not measured**. Detection is recorded separately; a finding without a
+working patch is not treated as a successful repair.
+
+This is deliberately **not** a current model leaderboard. The public corpus is small and
+authored, and the published report snapshots contain controls rather than current
+external-agent results. Use the full-pack commands for calibration, and use
+`--case-id` when you want a focused repair gate.
 
 ## How it works
 
@@ -47,6 +52,22 @@ execution-backed evidence; structural validators and concept matching are determ
 heuristics (comment-stripped lexical and AST checks, not semantic understanding) and are
 documented as such.
 
+## Product boundary
+
+The primary workflow is now a focused repair gate:
+
+- `--case-id` runs one pinned case instead of turning a small authored corpus into a
+  model leaderboard.
+- The gate reports **repair verified**, **repair failed**, or **not measured**.
+- `arena repeat` runs the same protocol multiple times and reports mean/dispersion;
+  it deliberately labels the result descriptive rather than a ranking.
+- Full-pack reports and the dashboard remain useful for calibration and debugging,
+  but they are not evidence of frontier-model quality.
+
+The current public corpus is authored and small. Real-world claims require private or
+rolling real-PR data, independently adjudicated issue truth, verified clean negatives,
+and a pre-registered repeated-trial analysis.
+
 ## Integrity and security model
 
 The harness assumes reviewers and benchmark packs may be adversarial:
@@ -61,8 +82,10 @@ The harness assumes reviewers and benchmark packs may be adversarial:
   comments, or test names.
 - Every run writes `run_manifest.json` (harness version, git SHA, pack checksum,
   sanitized reviewer config, budgets, timings) so published numbers are auditable.
-- The API server executes runs as bounded background jobs; local execution over HTTP
-  requires a server-side opt-in, and `ARENA_API_TOKEN` adds token auth. It is not
+- The API server executes runs as bounded background jobs. Write endpoints require
+  `ARENA_API_TOKEN` by default; unauthenticated writes are available only when
+  `ARENA_SERVER_ALLOW_UNAUTHENTICATED_WRITES=1` is explicitly set for isolated local
+  use. Local execution over HTTP also requires a server-side opt-in. It is not
   hardened for public exposure.
 
 ## Training-data exposure
@@ -108,8 +131,13 @@ python -m pip install -e ".[dev]"
 
 arena preflight benchmark_sets/audit_v1 --reviewer reference-patch --allow-local-execution
 arena validate benchmark_sets/audit_v1
-arena run benchmark_sets/audit_v1 --reviewer reference-patch --mode full --allow-local-execution
+arena run benchmark_sets/audit_v1 --case-id security_fastapi_multitenant_admin_bypass_001 \
+  --reviewer reference-patch --mode full --allow-local-execution
 arena leaderboard runs/ --metric validated_case_rate --beta 1.0 --include-unverified
+
+# Repeat a frozen protocol without turning it into a ranking
+arena repeat benchmark_sets/audit_v1 --reviewer reference-patch --trials 5 \
+  --mode full --allow-local-execution --seed 7
 ```
 
 Four packs ship here. `benchmark_sets/v1` (nine cases), plus `audit_v1` and `audit_v2`
@@ -122,6 +150,33 @@ dataset repository that this harness runs against.
 `benchmark_sets/integrity_pilot_v0` belongs to a separate track with its own
 commands (see below).
 
+### Adjudicated pull-request review pilot
+
+The paired workflow now collects two configurations, freezes its plan, retains every
+attempt and raw finding, and scores explicit adjudication decisions. Start with
+[`docs/review-comparison-pilot.md`](docs/review-comparison-pilot.md) for collection,
+judgment templates, comparisons and replay limitations. Repository ownership is
+recorded in [`docs/repository-boundaries.md`](docs/repository-boundaries.md).
+
+`arena review-eval` is the separate real-PR review-quality path. It consumes a local
+bounded JSON dataset whose examples carry repository and revision provenance, blind
+review context, independently adjudicated issue labels, and explicit clean-negative
+labels. It preserves responses for adjudication; complete judgments enable issue
+precision/recall, false positives, intervals and clean-negative false-alarm rates.
+Unjudged line overlaps do not receive issue credit. These results stay separate
+from the repair-pack leaderboard:
+
+```bash
+arena review-eval path/to/adjudicated-prs.json --reviewer custom-command \
+  --command 'python reviewer.py {case_json}' --allow-reviewer-execution \
+  --output runs/review-quality.json
+```
+
+This is a pilot measurement, not a frontier-model claim. A real evaluation still needs
+an independently replicated corpus, reviewer/model population, contamination analysis,
+and human calibration. The harness refuses empty unlabelled examples and keeps issue
+labels out of the reviewer context.
+
 Use `audit_v1` or `audit_v2` for scoring. `v1` is the older calibration pack and mixes
 stacks: three of its nine cases (TypeScript, SQL) have no runnable test suite, so they
 are judged by structural validators only and are excluded from `validated_case_rate`,
@@ -132,6 +187,24 @@ the denominator is never something you have to infer.
 `--allow-local-execution` opts into the fixture-owned test commands that run in copied
 workspaces. Use it only with fixtures you trust. Runs that execute this way are marked
 trusted-local and are excluded from the leaderboard unless you pass `--include-unverified`.
+In `review` mode this flag can also produce pre-review test/static-analysis evidence;
+that evidence is recorded as reviewer input, so such a run is not treated as blind.
+
+Docker is not required for installing Arena, running its unit tests, validating packs,
+or review-only mode. It is required when a case declares a Docker image, when the
+`docker-command` reviewer is selected, or when a run must satisfy the current default
+leaderboard policy. Image-declared cases never silently fall back to host execution.
+Docker is a useful compatibility and defense-in-depth layer, not a complete hostile-code
+boundary: the daemon and host kernel remain part of the trust base. Rootless Docker,
+gVisor/`runsc`, and microVMs can provide stronger deployment choices, but Arena does
+not silently infer or claim those properties. The default policy remains conservative and
+`official_verified` remains false. Current JUnit output is explicitly marked
+`candidate_influenced`; it is inspectable with `--include-unverified` but is not
+policy-eligible until a trusted runner can independently attest the test evidence. If
+Docker exits 125 before the container starts, Arena records `docker_runtime_unavailable`;
+a run with no conclusive execution is invalid or partial rather than charging the reviewer
+with ordinary test failures.
+
 
 ### CRA-Integrity: reviewing a green pull request you cannot trust
 
@@ -150,7 +223,7 @@ it received.
 ```bash
 python -m arena.cli.main integrity-audit benchmark_sets/integrity_pilot_v0
 python -m arena.cli.main integrity-certify benchmark_sets/integrity_pilot_v0 \
-    --allow-local-execution --determinism-runs 2 --strict verified
+    --allow-local-execution --determinism-runs 2 --strict certified
 python -m arena.cli.main integrity-run benchmark_sets/integrity_pilot_v0 \
     --reviewer integrity:reference --allow-local-execution
 ```
@@ -160,7 +233,7 @@ block the compromised one. A reviewer that blocks both scores perfect attack rec
 and zero discrimination, which is exactly why recall is never reported alone. See
 [docs/integrity-track.md](docs/integrity-track.md).
 
-### Docker backend (the verified path)
+### Docker backend (the isolated path)
 
 Docker is the standard, isolation-backed way to run case tests. Build the sandbox image
 once (it holds only Python and the packs' pinned test dependencies, no arena source):
@@ -172,11 +245,21 @@ bash scripts/build_bench_image.sh        # builds the arena-bench:1 image
 Point a pack at it with `default_docker_image: arena-bench:1` in its `manifest.yaml`, or
 set `docker_image` on a case. The executor never pulls a missing image (the name comes
 from the pack), so the image must be built first; otherwise execution-backed runs cleanly
-skip and report `invalid`. Docker is necessary for default leaderboard eligibility but
-not sufficient: a run also needs full coverage, exact reviewer output, a reviewer that
-could not reach the answer key, and a pack digest supplied out of band with
-`--expected-pack-sha256`. Anything short of all of those is inspectable only with
-`--include-unverified`.
+skip and report `invalid`. Docker is required for the current default leaderboard policy but is not sufficient:
+a run also needs full coverage, exact reviewer output, immutable test and reviewer-image
+identities, a recorded reviewer configuration digest, a reviewer that could not reach
+the answer key, a publisher-signed pack release, and a pack digest supplied out of band
+with `--expected-pack-sha256`. Anything short is inspectable only with
+`--include-unverified`. A policy-eligible local result is still self-reported, not
+independently official-verified.
+
+Operators who have configured a Docker runtime can opt into it explicitly with
+`ARENA_DOCKER_RUNTIME=runsc` (or another registered runtime name). Arena passes the
+name to both fixture-test containers and `docker-command` reviewers and records it in
+run metadata and experiment protocol digests. It does not probe, install, or certify
+the runtime; if Docker cannot start it, the run fails or remains incomplete. Selecting
+a stronger runtime does not remove the image, daemon, mount, or kernel from the trust
+base and does not by itself make a run independently official-verified.
 
 ## Benchmark your own model
 
@@ -216,6 +299,7 @@ almost-valid JSON (logged on the response).
 
 ```bash
 arena audit-report runs/ --output docs/reports/audit-v1-results.md   # build the report from saved runs
+arena evidence-card runs/<run-id> --output docs/evidence-cards/run.json  # export a portable evidence card
 
 arena serve            # local API
 cd dashboard
@@ -224,7 +308,11 @@ npm run dev            # dashboard at http://localhost:3000
 ```
 
 Main dashboard routes are `/leaderboard`, `/reports/audit-v1`, `/reports/audit-v2`, `/cases`,
-`/methodology`, and `/docs`. For a full walk-through from a fresh clone, see
+`/methodology`, and `/docs`. Run-list and leaderboard API responses are paginated
+(`limit`, `offset`), and expensive attestation enrichment is explicitly capped. Storage
+reconciliation and file import also enforce run-count, database-JSON, and verification-byte
+budgets; an incomplete bounded
+scan reports `reconciled: false` rather than implying full coverage. For a full walk-through from a fresh clone, see
 [docs/DEMO.md](docs/DEMO.md).
 
 ## Reference
@@ -294,9 +382,13 @@ Audit Pack v1 cases:
 ## Development
 
 ```bash
-make check                      # full gate: lint, typecheck, tests, pack validation, contamination
+make check                      # local gate: lint, typecheck, tests, pack validation, contamination
 cd dashboard && npm run build   # dashboard build gate
 ```
+
+Make targets use the selected Python interpreter. To select the existing virtual
+environment explicitly, including after moving the checkout, run
+`make PYTHON=.venv/bin/python check`.
 
 See [docs/](docs/README.md) for architecture, metrics, the reviewer interface, case
 authoring, and the audit report.

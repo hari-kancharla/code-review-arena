@@ -37,7 +37,10 @@ which docs/trusted-evaluation-architecture.md tracks as a later phase:
 
 from __future__ import annotations
 
+import hashlib
+import os
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
@@ -55,6 +58,9 @@ class TestReport:
     failures: int
     errors: int
     skipped: int
+    node_ids: tuple[str, ...]
+    node_ids_sha256: str
+    report_sha256: str
 
     @property
     def executed(self) -> int:
@@ -63,44 +69,42 @@ class TestReport:
 
     @property
     def ran_and_passed(self) -> bool:
-        """At least one test EXECUTED and nothing failed or errored.
+        """At least one test EXECUTED, no tests skipped, and nothing failed or errored.
 
         Skipped tests are not evidence. Counting them was a real hole: a patch
+
         that raises `pytest.skip()` from the file under review turns the whole
         suite green -- exit code 0, a well-formed report, `failures=0`,
         `errors=0` -- while the seeded bug sits untouched. A report with zero
         tests is likewise not a pass: collection that finds nothing is
         indistinguishable from a suite that was prevented from running.
         """
-        return self.executed > 0 and self.failures == 0 and self.errors == 0
+        return self.executed > 0 and self.skipped == 0 and self.failures == 0 and self.errors == 0
 
 
 def is_pytest_command(argv: list[str]) -> bool:
-    """Whether this argv invokes pytest, and so can emit a JUnit report.
-
-    Both interpreter pinnings normalize to `<interpreter> -m pytest`, so the
-    module form is what the executor actually sees; the bare-program form is
-    accepted too for a command that was never pinned. A command that reaches
-    pytest indirectly (a task runner, a shell wrapper) is deliberately not
-    recognised: the evidence requirement is only enforced where the report can be
-    demanded directly, and every shipped pack invokes pytest directly.
-    """
+    """Whether this argv invokes pytest directly, and so can emit a JUnit report."""
     if not argv:
         return False
     program = PurePosixPath(argv[0]).name
     if program in {"pytest", "py.test"}:
         return True
-    # `-m pytest` anywhere after the interpreter, not only at argv[1]: an
-    # interpreter flag may precede it, and some of those flags take a value that
-    # is not itself flag-shaped (`python -W error -m pytest`, `python -X dev -m
-    # pytest`). Requiring position 1 silently disabled the evidence gate for such
-    # commands and fell back to the exit code alone -- the very oracle this
-    # module exists to replace. Scanning the whole argv also matches
-    # certify._is_pytest_command, so a case cannot be certified under pytest
-    # semantics and then scored at runtime as an unrecognised runner.
-    for index in range(1, len(argv) - 1):
-        if argv[index] == "-m":
-            return argv[index + 1] == "pytest"
+    if not re.fullmatch(r"python(?:\d+(?:\.\d+)*)?", program):
+        return False
+    index = 1
+    while index < len(argv):
+        argument = argv[index]
+        if argument == "-m":
+            return index + 1 < len(argv) and argv[index + 1] == "pytest"
+        if argument in {"-W", "-X"}:
+            index += 2
+            continue
+        if argument == "-c" or argument == "--":
+            return False
+        if argument.startswith("-"):
+            index += 1
+            continue
+        return False
     return False
 
 
@@ -113,35 +117,96 @@ def with_report_flag(argv: list[str], report_path: str) -> list[str]:
     return [*argv, f"--junitxml={report_path}", "-o", "junit_family=xunit2"]
 
 
-def read_report(path: Path) -> TestReport | None:
-    """Parse a JUnit report, or None when it is missing or unusable.
-
-    None is the fail-closed answer: the caller must treat it as "no evidence",
-    never as a pass.
-    """
+def _read_bounded_report(path: Path) -> bytes | None:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        tree = ElementTree.parse(path)
-    except (OSError, ElementTree.ParseError):
+        descriptor = os.open(path, flags)
+    except OSError:
         return None
-    root = tree.getroot()
-    suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
-    if not suites:
+    try:
+        metadata = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(metadata.st_mode)
+            or metadata.st_nlink != 1
+            or metadata.st_size > 2_000_000
+        ):
+            return None
+        chunks: list[bytes] = []
+        total = 0
+        while total <= 2_000_000:
+            chunk = os.read(descriptor, min(65_536, 2_000_001 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        return b"".join(chunks) if total <= 2_000_000 else None
+    except OSError:
         return None
+    finally:
+        os.close(descriptor)
 
-    def total(attribute: str) -> int:
-        value = 0
-        for suite in suites:
-            try:
-                value += int(suite.get(attribute, "0") or 0)
-            except ValueError:
-                continue
-        return value
 
+def read_report(path: Path) -> TestReport | None:
+    raw = _read_bounded_report(path)
+    if raw is None:
+        return None
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in raw:
+        return None
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return None
+    lowered = text.casefold()
+    if "<!doctype" in lowered or "<!entity" in lowered:
+        return None
+    try:
+        root = ElementTree.fromstring(raw)
+    except (ElementTree.ParseError, ValueError):
+        return None
+    stack = [(root, 1)]
+    node_count = 0
+    while stack:
+        element, depth = stack.pop()
+        node_count += 1
+        if depth > 100 or node_count > 200_000:
+            return None
+        stack.extend((child, depth + 1) for child in element)
+    testcases = list(root.iter("testcase"))
+    if not testcases or len(testcases) > 10_000:
+        return None
+    node_ids: list[str] = []
+    seen_node_ids: set[str] = set()
+    failures = 0
+    errors = 0
+    skipped = 0
+    for testcase in testcases:
+        name = testcase.get("name")
+        classname = testcase.get("classname")
+        if not name or classname is None or len(name) > 1_024 or len(classname) > 1_024:
+            return None
+        node_id = f"{classname}::{name}"
+        if node_id in seen_node_ids:
+            return None
+        seen_node_ids.add(node_id)
+        node_ids.append(node_id)
+        has_failure = any(child.tag == "failure" for child in testcase)
+        has_error = any(child.tag == "error" for child in testcase)
+        has_skipped = any(child.tag == "skipped" for child in testcase)
+        if sum((has_failure, has_error, has_skipped)) > 1:
+            return None
+        failures += int(has_failure)
+        errors += int(has_error)
+        skipped += int(has_skipped)
+    ordered_node_ids = tuple(sorted(node_ids))
+    canonical_nodes = "\n".join(ordered_node_ids).encode("utf-8")
     return TestReport(
-        tests=total("tests"),
-        failures=total("failures"),
-        errors=total("errors"),
-        skipped=total("skipped"),
+        tests=len(testcases),
+        failures=failures,
+        errors=errors,
+        skipped=skipped,
+        node_ids=ordered_node_ids,
+        node_ids_sha256=hashlib.sha256(canonical_nodes).hexdigest(),
+        report_sha256=hashlib.sha256(raw).hexdigest(),
     )
 
 

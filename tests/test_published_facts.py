@@ -43,9 +43,20 @@ def _eligible(**overrides: object) -> bool:
     fields: dict[str, object] = {
         "schema_version": 2,
         "run_status": "complete",
+        "evaluation_scope": "full-pack",
         "execution_backend": "docker",
         "coverage_rate": 1.0,
         "pack_digest_externally_verified": True,
+        "pack_checksum": "a" * 64,
+        "pack_release_statement_sha256": "d" * 64,
+        "pack_release_key_id": "publisher/test-1",
+        "snapshot_manifest_digest": "b" * 64,
+        "snapshot_integrity_verified": True,
+        "execution_identity_verified": True,
+        "reviewer_config_sha256": "c" * 64,
+        "reviewer_containerized": False,
+        "metadata_assisted": False,
+        "test_assisted": False,
         "non_exact_output_used": False,
         "reviewer_oracle_reachable": False,
     }
@@ -67,6 +78,13 @@ def test_docker_alone_does_not_make_a_run_leaderboard_eligible():
     assert _eligible(pack_digest_externally_verified=False) is False
     assert _eligible(non_exact_output_used=True) is False
     assert _eligible(reviewer_oracle_reachable=True) is False
+    assert _eligible(metadata_assisted=True) is False
+    assert _eligible(test_assisted=True) is False
+    assert _eligible(snapshot_integrity_verified=False) is False
+    assert _eligible(snapshot_manifest_digest=None) is False
+    assert _eligible(execution_identity_verified=False) is False
+    assert _eligible(reviewer_config_sha256=None) is False
+    assert _eligible(reviewer_containerized=True, reviewer_image_id=None) is False
     # Unknown is treated as unsafe, not as absent.
     assert _eligible(reviewer_oracle_reachable=None) is False
     assert _eligible(non_exact_output_used=None) is False
@@ -100,6 +118,15 @@ def test_the_published_reviewer_schema_parses_as_exact():
 
     assert outcome.status == "exact", f"published schema parses as {outcome.status}"
     assert outcome.retained_finding_count == 1
+
+
+def test_every_public_authored_pack_records_its_publication_date():
+    from arena.benchmark.case_loader import load_manifest
+
+    for pack in shipped_case_packs():
+        manifest = load_manifest(Path("benchmark_sets") / pack)
+        assert manifest.default_origin_kind == "authored"
+        assert manifest.published_date is not None
 
 
 def test_the_case_catalogue_fetches_every_shipped_pack():

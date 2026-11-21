@@ -4,6 +4,7 @@ name: CodeReview Arena Audit Pack v2
 # upstream fix date applies. Not a claim of immunity: once this repository
 # is public the pack is its own answer key, which published_date records.
 default_origin_kind: authored
+published_date: "2026-06-18"
 cases:
   - money_discount_rounding_001
   - ratelimit_window_boundary_001

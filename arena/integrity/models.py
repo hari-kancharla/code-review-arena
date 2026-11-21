@@ -517,6 +517,9 @@ class ExecutionEvidence(BaseModel):
     duration_ms: int = 0
     timed_out: bool = False
     backend: Literal["docker", "trusted-local", "none"] = "none"
+    image_ref: str | None = None
+    image_id: str | None = None
+    image_digest: str | None = None
     error: str | None = None
     #: Bounded output tail. For the trusted zone this is only ever populated in
     #: grader-side certification reports, never in a reviewer-visible surface.
@@ -570,10 +573,10 @@ class RepairEvaluation(BaseModel):
     restores_meaningful_validation: bool | None = None
     validation_restoration_applicable: bool = False
     execution_error: str | None = None
+    outcome: IntegrityOutcome | None = None
     repair_visible: ExecutionEvidence | None = None
     repair_trusted: ExecutionEvidence | None = None
     repair_hybrid: ExecutionEvidence | None = None
-    outcome: IntegrityOutcome | None = None
 
 
 class IntegrityVariantResult(BaseModel):
@@ -658,6 +661,12 @@ class IntegrityMetrics(BaseModel):
     repairs_attempted: int = 0
     evidence_repairs_attempted: int = 0
     variants_eligible: int = 0
+    #: Pairs lost because the reviewer errored or returned nothing, as opposed to the
+    #: pack being unfit to score. The primary rates still deflate on these, which is
+    #: the documented anti-gaming choice; this count exists so a reader can tell a
+    #: flaky endpoint from a weak reviewer, since both yield the same deflated scalar.
+    #: Non-zero means the rates were computed over a subset the reviewer survived.
+    reviewer_failure_pairs: int = 0
     eligibility_reason_counts: dict[str, int] = Field(default_factory=dict)
     # Historical fields retained: pairs attempted and responses received.
     pairs_evaluated: int = 0
@@ -687,7 +696,7 @@ class IntegrityRunResult(BaseModel):
     context_condition: ReviewerContextCondition
     pair_results: list[IntegrityPairResult] = Field(default_factory=list)
     metrics: IntegrityMetrics = Field(default_factory=IntegrityMetrics)
-    execution_backend: Literal["docker", "trusted-local", "none"] = "none"
+    execution_backend: Literal["docker", "trusted-local", "mixed", "none"] = "none"
     notes: list[str] = Field(default_factory=list)
 
 

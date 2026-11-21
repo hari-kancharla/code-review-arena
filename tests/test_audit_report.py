@@ -33,6 +33,7 @@ def _sample_run(
         validated_f_beta=validated,
         beta=1.0,
         deterministic_pass_rate=validated,
+        validated_case_rate=validated,
         patch_apply_rate=1.0,
         test_pass_rate=1.0,
         structural_pass_rate=1.0,
@@ -52,6 +53,7 @@ def _sample_run(
         metadata=RunMetadata(
             prompt_version="v1",
             benchmark_version="audit_v1",
+            evaluation_scope="full-pack",
             pack_checksum_verified=pack_checksum_verified,
         ),
         case_results=[],
@@ -79,6 +81,41 @@ def test_audit_report_markdown_renders_populated_sections():
     assert "Validated Case Rate" in markdown  # the table leads with the primary metric
     assert "Detection vs Validation Gap" in markdown
     assert "`validated_case_rate` is the primary" in markdown
+
+
+def test_audit_gap_uses_validated_case_rate_not_deprecated_metric():
+    run = _sample_run("canonical-gap", validated=0.0, detection=1.0)
+    assert run.deterministic_metrics is not None
+    run = run.model_copy(
+        update={
+            "deterministic_metrics": run.deterministic_metrics.model_copy(
+                update={"validated_f_beta": 1.0}
+            )
+        }
+    )
+
+    data = build_audit_report_data([run])
+
+    assert data["gaps"][0]["validated_case_rate"] == 0.0
+    assert data["gaps"][0]["gap"] == 1.0
+    assert data["summary"]["biggest_detection_validation_gap"]["gap"] == 1.0
+
+
+def test_unmeasured_validation_does_not_fabricate_a_gap():
+    run = _sample_run("unmeasured", validated=0.0, detection=1.0)
+    assert run.deterministic_metrics is not None
+    run = run.model_copy(
+        update={
+            "deterministic_metrics": run.deterministic_metrics.model_copy(
+                update={"validated_case_rate": None, "validated_f_beta": None}
+            )
+        }
+    )
+
+    data = build_audit_report_data([run])
+
+    assert data["gaps"] == []
+    assert data["summary"]["biggest_detection_validation_gap"] is None
 
 
 def test_audit_report_empty_state(tmp_path: Path):
@@ -113,6 +150,8 @@ def test_audit_report_uses_real_run_json_only(tmp_path: Path):
     assert data["empty"] is False
     assert len(data["reviewers"]) == 1
     assert data["reviewers"][0]["validated_f_beta"] == 0.5
+    assert data["reviewers"][0]["validated_case_rate"] == 0.5
+    assert data["gaps"][0]["validated_case_rate"] == 0.5
     assert data["gaps"][0]["gap"] == 0.5
 
     output = tmp_path / "audit.md"
@@ -198,6 +237,11 @@ def test_report_rows_carry_integrity_provenance():
     row = build_audit_report_data([run])["reviewers"][0]
     assert row["run_status"] == "complete"
     assert row["pack_checksum_verified"] is True
+    assert row["comparability"]["eligible"] is False
+    assert "execution_not_docker" in row["comparability"]["reasons"]
+    markdown = render_audit_report_markdown(build_audit_report_data([run]))
+    assert "inspect only:" in markdown
+    assert run.run_id in markdown
 
 
 def test_report_and_leaderboard_share_one_integrity_floor():

@@ -130,7 +130,8 @@ def test_local_test_execution_requires_explicit_opt_in(tmp_path):
     assert blocked.error == "local_execution_disabled"
     executed = TestExecutor().execute(request.model_copy(update={"allow_local_execution": True}))
     assert executed.ran is True
-    assert executed.passed is True
+    assert executed.passed is False
+    assert executed.error == "machine_test_evidence_unsupported"
 
 
 def test_local_test_execution_reports_failure_and_timeout(tmp_path):

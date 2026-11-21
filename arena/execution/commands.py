@@ -14,6 +14,7 @@ import sys
 from pathlib import PurePosixPath
 
 from arena.core.errors import ValidationError
+from arena.execution.test_evidence import is_pytest_command as is_pytest_argv
 
 _SHELL_OPERATORS = {"&&", "||", ";", "|", ">", ">>", "<", "<<", "&"}
 
@@ -71,28 +72,12 @@ def pin_container_interpreter(argv: list[str]) -> list[str]:
 
 
 def is_pytest_command(value: str | list | None) -> bool:
-    """True if a command runs its tests through pytest (directly or ``python -m``).
-
-    Callers use this to decide whether pytest's exit-code vocabulary applies: exit
-    1 is a genuine test failure, while 2-5 mean the suite could not be collected or
-    run at all. Other runners have their own codes, so the distinction must never
-    be applied to them.
-    """
+    """True if every declared command runs pytest directly."""
     try:
         commands = parse_test_commands(value)
     except ValidationError:
         return False
-    for argv in commands:
-        if not argv:
-            continue
-        program = PurePosixPath(argv[0]).name
-        if program == "pytest":
-            return True
-        if program in {"python", "python3"} and "-m" in argv:
-            index = argv.index("-m")
-            if index + 1 < len(argv) and argv[index + 1] == "pytest":
-                return True
-    return False
+    return bool(commands) and all(is_pytest_argv(argv) for argv in commands)
 
 
 def _validate_argv(argv: list[str], original: object) -> list[str]:

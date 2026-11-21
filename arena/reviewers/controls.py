@@ -13,6 +13,9 @@ from arena.reviewers.response_parser import parse_reviewer_output, response_from
 
 class ControlReviewer(BaseReviewer):
     name = "control"
+    oracle_reachable = False
+    metadata_revealed = False
+    test_output_revealed = False
 
     ANSWERS = {
         "fastapi_auth_bypass_001": (
@@ -620,7 +623,11 @@ def build_prompt(
             return response_from_outcome(
                 outcome, raw=raw, latency_ms=int((time.perf_counter() - started) * 1000)
             )
-        findings = [self._primary_finding(context, partial=self.mode in {"partial", "bad"})]
+        findings = (
+            []
+            if self.mode == "empty"
+            else [self._primary_finding(context, partial=self.mode in {"partial", "bad"})]
+        )
         if self.mode in {"false_positive", "bad", "false_positive_patch"}:
             findings.append(
                 Finding(

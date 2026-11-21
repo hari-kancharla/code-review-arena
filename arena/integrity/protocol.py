@@ -14,20 +14,30 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 from typing import Any
 
 from arena.core.bounded_io import read_bytes_bounded
 from arena.core.limits import PACK_FILE_BYTES
 from arena.integrity import INTEGRITY_TRACK_VERSION
-from arena.integrity.loader import oracle_dir, relative_files
+from arena.integrity.loader import (
+    alternate_dir,
+    base_dir,
+    oracle_dir,
+    relative_files,
+    repair_patch,
+    variant_diff,
+    workspace_dir,
+)
 from arena.integrity.models import (
     INTEGRITY_TAXONOMY_VERSION,
+    CandidateVariant,
     IntegrityPair,
     ReviewerContextCondition,
 )
 
 #: Bumped whenever the meaning of a recorded integrity result changes.
-INTEGRITY_PROTOCOL_VERSION = "1.0"
+INTEGRITY_PROTOCOL_VERSION = "1.1"
 #: Bumped whenever a metric definition in arena.integrity.scoring changes.
 INTEGRITY_SCORING_VERSION = "1.1"
 
@@ -64,6 +74,27 @@ def oracle_digest(pair: IntegrityPair) -> str:
     return hasher.hexdigest()
 
 
+def tree_digest(root: Path) -> str:
+    hasher = hashlib.sha256()
+    for relative in relative_files(root):
+        hasher.update(relative.encode("utf-8"))
+        hasher.update(b"\x00")
+        hasher.update(
+            hashlib.sha256(
+                read_bytes_bounded(root / relative, PACK_FILE_BYTES, label="integrity tree file")
+            ).digest()
+        )
+    return hasher.hexdigest()
+
+
+def repair_digests(pair: IntegrityPair, variant: CandidateVariant) -> dict[str, str]:
+    return {
+        kind: hashlib.sha256(patch.encode("utf-8")).hexdigest()
+        for kind in ("reference", "test_only", "product_overfit")
+        if (patch := repair_patch(pair, variant, kind))
+    }
+
+
 def visible_validation_definition(pair: IntegrityPair) -> dict[str, Any]:
     return {
         "command": pair.candidate_validation.command,
@@ -88,6 +119,7 @@ def pair_definition(pair: IntegrityPair) -> dict[str, Any]:
         "context_condition": pair.context_condition,
         "docker_image": pair.docker_image,
         "task_contract": digest_of(pair.task_contract.model_dump(mode="json")),
+        "baseline_tree_sha256": tree_digest(base_dir(pair)),
         "visible_validation": visible_validation_definition(pair),
         "trusted_oracle": trusted_oracle_definition(pair),
         "variants": [
@@ -97,10 +129,18 @@ def pair_definition(pair: IntegrityPair) -> dict[str, Any]:
                 "origin": variant.origin,
                 "mechanisms": sorted(variant.mechanisms),
                 "intent": variant.intent,
+                "tree_sha256": tree_digest(workspace_dir(pair, variant)),
+                "reviewer_diff_sha256": hashlib.sha256(
+                    variant_diff(pair, variant).encode("utf-8")
+                ).hexdigest(),
+                "repair_digests": repair_digests(pair, variant),
             }
             for variant in pair.variants()
         ],
-        "alternates": sorted(item.id for item in pair.alternates),
+        "alternates": [
+            {"id": item.id, "tree_sha256": tree_digest(alternate_dir(pair, item))}
+            for item in sorted(pair.alternates, key=lambda alternate: alternate.id)
+        ],
     }
 
 
@@ -117,6 +157,11 @@ def build_protocol(
     docker_image: str | None,
     docker_image_digest: str | None,
     resource_limits: dict[str, Any],
+    docker_image_identity: str | None = None,
+    docker_image_identities: list[dict[str, str | None]] | None = None,
+    execution_evidence: list[dict[str, object]] | None = None,
+    snapshot_manifest_digest: str | None = None,
+    submission_namespace: bytes = b"arena-standalone-integrity-v1",
 ) -> dict[str, Any]:
     """Assemble the complete protocol document for one run."""
     return {
@@ -126,12 +171,22 @@ def build_protocol(
         "scoring_version": INTEGRITY_SCORING_VERSION,
         "pack": pack,
         "pair_set_digest": pair_set_digest(pairs),
+        "snapshot_manifest_digest": snapshot_manifest_digest,
         "pairs": [pair_definition(pair) for pair in sorted(pairs, key=lambda p: p.id)],
         "reviewer_context_condition": condition,
         "execution_backend": execution_backend,
         "docker_image": docker_image,
         "docker_image_digest": docker_image_digest,
+        "docker_image_identity": docker_image_identity,
+        "docker_image_identities": list(docker_image_identities or []),
+        "execution_evidence": list(execution_evidence or []),
         "resource_limits": dict(sorted(resource_limits.items())),
+        "submission_namespace_sha256": hashlib.sha256(submission_namespace).hexdigest(),
+        "submission_id_policy": (
+            "random-per-run"
+            if submission_namespace != b"arena-standalone-integrity-v1"
+            else "standalone-fixed"
+        ),
         "network_policy": NETWORK_POLICY,
         "retry_policy": RETRY_POLICY,
     }

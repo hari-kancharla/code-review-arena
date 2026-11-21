@@ -4,6 +4,7 @@ name: CodeReview Arena seeded production bugs
 # upstream fix date applies. Not a claim of immunity: once this repository
 # is public the pack is its own answer key, which published_date records.
 default_origin_kind: authored
+published_date: "2026-05-27"
 cases:
   - fastapi_auth_bypass_001
   - graphql_n_plus_one_001

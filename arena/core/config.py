@@ -53,6 +53,22 @@ def runs_path() -> Path:
     return Path(value) if value else project_root() / DEFAULT_RUNS_DIR
 
 
+def review_pilot_path() -> Path | None:
+    """One operator-selected local pilot for read-only dashboard inspection."""
+    value = os.getenv("ARENA_REVIEW_PILOT_DIR")
+    return Path(value).expanduser() if value else None
+
+
+def attestation_trust_store_path() -> Path | None:
+    value = os.getenv("ARENA_ATTESTATION_TRUST_STORE")
+    return Path(value) if value else None
+
+
+def pack_trust_store_path() -> Path | None:
+    value = os.getenv("ARENA_PACK_TRUST_STORE")
+    return Path(value) if value else None
+
+
 def benchmark_root() -> Path:
     """Directory that contains the named benchmark packs the server may load."""
     value = os.getenv("ARENA_BENCHMARK_ROOT")

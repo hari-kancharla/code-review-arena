@@ -148,6 +148,9 @@ def _evidence(
         duration_ms=result.duration_ms,
         timed_out=result.timed_out,
         backend=_backend(result),  # type: ignore[arg-type]
+        image_ref=result.image_ref,
+        image_id=result.image_id,
+        image_digest=result.image_digest,
         error=result.error or error,
         output_tail=_tail(combined) if keep_output else "",
     )

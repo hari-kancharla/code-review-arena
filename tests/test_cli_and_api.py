@@ -1,10 +1,14 @@
+import json
+import shutil
 import time
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from arena.cli.main import app
+from arena.core.errors import ValidationError
 from arena.server.main import app as server_app
 from tests.conftest import pack_case_count
 
@@ -50,6 +54,16 @@ def test_api_health_and_cases():
     assert detail["ground_truth"]["primary_bug"]["files"][0]["path"] == "app/routes/admin.py"
 
 
+def test_write_api_fails_closed_without_configured_token(monkeypatch):
+    monkeypatch.delenv("ARENA_API_TOKEN", raising=False)
+    monkeypatch.delenv("ARENA_SERVER_ALLOW_UNAUTHENTICATED_WRITES", raising=False)
+    response = TestClient(server_app).post(
+        "/runs", json={"benchmark_set": "v1", "reviewer": "control:perfect", "mode": "review"}
+    )
+    assert response.status_code == 503
+    assert "ARENA_API_TOKEN" in response.json()["detail"]
+
+
 def test_api_can_browse_audit_pack_reference_patches():
     client = TestClient(server_app)
     cases = client.get("/cases", params={"benchmark_set": "audit_v1"}).json()
@@ -90,6 +104,11 @@ def test_api_run_trace_contains_dashboard_evidence(monkeypatch, tmp_path):
     job = _finished_job(client, created)
     assert job["status"] == "completed"
     run_id = job["run_id"]
+    detail = client.get(f"/runs/{run_id}").json()
+    assert detail["comparability"]["eligible"] is False
+    assert detail["comparability"]["integrity_admissible"] is True
+    assert "execution_not_docker" in detail["comparability"]["reasons"]
+    assert "pack_digest_not_externally_verified" in detail["comparability"]["reasons"]
     trace = client.get(f"/runs/{run_id}/cases/fastapi_auth_bypass_001").json()
     assert "delete_user" in trace["diff"]
     assert trace["breakdown"]["total"] == 90
@@ -131,6 +150,19 @@ def test_api_leaderboard_requires_external_digest(monkeypatch, tmp_path):
                 prompt_version="v2",
                 benchmark_version="v1",
                 pack_digest_externally_verified=externally_verified,
+                evaluation_scope="full-pack",
+                pack_checksum="a" * 64,
+                git_dirty=False,
+                harness_source_sha256="1" * 64,
+                pack_release_statement_sha256="d" * 64 if externally_verified else None,
+                pack_release_key_id="publisher/test-1" if externally_verified else None,
+                snapshot_manifest_digest="b" * 64,
+                snapshot_integrity_verified=True,
+                execution_identity_verified=True,
+                reviewer_config_sha256="c" * 64,
+                reviewer_containerized=False,
+                metadata_assisted=False,
+                test_assisted=False,
                 non_exact_output_used=False,
                 reviewer_oracle_reachable=False,
             ),
@@ -159,6 +191,44 @@ def test_api_leaderboard_requires_external_digest(monkeypatch, tmp_path):
     assert both == {"self-consistent", "externally-verified"}
 
 
+def test_read_token_protects_ground_truth_routes_when_configured(monkeypatch):
+    monkeypatch.setenv("ARENA_READ_API_TOKEN", "read-secret")
+    client = TestClient(server_app)
+    assert client.get("/health").status_code == 200
+    assert client.get("/cases?benchmark_set=v1").status_code == 401
+    assert (
+        client.get("/cases?benchmark_set=v1", headers={"x-arena-token": "read-secret"}).status_code
+        == 200
+    )
+
+
+def test_api_compares_two_saved_runs(monkeypatch):
+    from arena.storage.repository import RunRepository
+    from tests.test_comparison import _case, _run
+
+    runs = {
+        "baseline": _run("baseline", [_case("case-a", False)], validated_rate=0.0),
+        "candidate": _run("candidate", [_case("case-a", True)], validated_rate=1.0),
+    }
+    monkeypatch.setattr(
+        RunRepository,
+        "get",
+        lambda self, run_id, **kwargs: runs.get(run_id),
+    )
+    client = TestClient(server_app)
+
+    same_run = client.get("/runs/compare", params={"baseline": "baseline", "candidate": "baseline"})
+    assert same_run.status_code == 400
+
+    response = client.get(
+        "/runs/compare", params={"baseline": "baseline", "candidate": "candidate"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["summary"]["improved"] == 1
+    assert response.json()["summary"]["regressed"] == 0
+
+
 def test_api_audit_trace_uses_the_runs_benchmark_pack(monkeypatch, tmp_path):
     monkeypatch.setenv("ARENA_DB_PATH", str(tmp_path / "audit-api.db"))
     monkeypatch.setenv("ARENA_RUNS_DIR", str(tmp_path / "audit-runs"))
@@ -182,6 +252,119 @@ def test_api_audit_trace_uses_the_runs_benchmark_pack(monkeypatch, tmp_path):
     assert trace["ground_truth"]["primary_bug"]["summary"]
     assert trace["deterministic_pass"] is True
 
+    import json
+
+    from arena.core.config import database_path
+    from arena.storage.db import connect
+
+    with connect(database_path()) as db:
+        raw_row = db.execute("SELECT run_json FROM runs WHERE id = ?", (run_id,)).fetchone()
+        raw = json.loads(raw_row["run_json"])
+        raw["metadata"]["snapshot_manifest_digest"] = None
+        db.execute("UPDATE runs SET run_json = ? WHERE id = ?", (json.dumps(raw), run_id))
+    stale = client.get(f"/runs/{run_id}/cases/security_fastapi_multitenant_admin_bypass_001").json()
+    assert stale["pack_drifted"] is True
+    assert "diff" not in stale
+    assert "ground_truth" not in stale
+
+
+def test_api_run_request_can_target_one_case(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from arena.server.routes import runs as runs_route
+
+    captured: dict[str, object] = {}
+
+    class Queue:
+        def submit(self, execute):
+            captured["execute"] = execute
+            return SimpleNamespace(id="job-case", status="queued")
+
+    monkeypatch.setattr(runs_route, "job_queue", lambda: Queue())
+    monkeypatch.setattr(
+        runs_route,
+        "run_benchmark",
+        lambda *args, **kwargs: captured.update(kwargs) or SimpleNamespace(run_id="case-run"),
+    )
+    client = TestClient(server_app)
+    response = client.post(
+        "/runs",
+        json={
+            "benchmark_set": "audit_v1",
+            "case_id": "security_fastapi_multitenant_admin_bypass_001",
+            "reviewer": "control:perfect",
+            "mode": "review",
+        },
+    )
+
+    assert response.status_code == 202
+    execute = captured["execute"]
+    assert callable(execute)
+    execute()
+    assert captured["case_id"] == "security_fastapi_multitenant_admin_bypass_001"
+
+
+def test_api_run_listing_is_paginated(monkeypatch, tmp_path):
+    from arena.storage.repository import RunRepository
+    from tests.test_comparison import _case, _run
+
+    database = tmp_path / "paginated.db"
+    repository = RunRepository(database)
+    repository.save(_run("run-a", [_case("case-a", True)], validated_rate=1.0))
+    repository.save(_run("run-b", [_case("case-b", False)], validated_rate=0.0))
+    monkeypatch.setenv("ARENA_DB_PATH", str(database))
+    client = TestClient(server_app)
+
+    first = client.get("/runs", params={"limit": 1, "offset": 0})
+    second = client.get("/runs", params={"limit": 1, "offset": 1})
+    bounded = client.get(
+        "/runs",
+        params={"limit": 2, "include_attestation": True, "attestation_limit": 1},
+    )
+    invalid = client.get("/runs", params={"limit": 0})
+
+    assert first.status_code == 200
+    assert len(first.json()) == 1
+    assert second.status_code == 200
+    assert second.json()[0]["id"] != first.json()[0]["id"]
+    assert bounded.status_code == 200
+    assert any(item.get("attestation_omitted") is True for item in bounded.json())
+    assert invalid.status_code == 422
+
+
+def test_api_leaderboard_is_paginated_and_bounds_attestation(monkeypatch, tmp_path):
+    from arena.storage.repository import RunRepository
+    from tests.test_comparison import _case, _run
+
+    database = tmp_path / "leaderboard-page.db"
+    repository = RunRepository(database)
+    for index in range(3):
+        run = _run(f"run-{index}", [_case(f"case-{index}", True)], validated_rate=1.0)
+        repository.save(run.model_copy(update={"model": f"model-{index}"}))
+    monkeypatch.setenv("ARENA_DB_PATH", str(database))
+    client = TestClient(server_app)
+
+    first = client.get(
+        "/leaderboard",
+        params={
+            "include_unverified": True,
+            "include_attestation": True,
+            "limit": 2,
+            "attestation_limit": 1,
+        },
+    )
+    second = client.get(
+        "/leaderboard",
+        params={"include_unverified": True, "limit": 2, "offset": 2},
+    )
+
+    assert first.status_code == 200
+    assert len(first.json()) == 2
+    assert sum(row.get("attestation_omitted") is True for row in first.json()) == 1
+    assert second.status_code == 200
+    assert len(second.json()) == 1
+    assert second.json()[0]["run_id"] not in {row["run_id"] for row in first.json()}
+
 
 def test_api_refuses_local_execution_without_server_opt_in(monkeypatch, tmp_path):
     monkeypatch.setenv("ARENA_DB_PATH", str(tmp_path / "gate.db"))
@@ -192,6 +375,150 @@ def test_api_refuses_local_execution_without_server_opt_in(monkeypatch, tmp_path
         json={"reviewer": "control:perfect", "mode": "full", "allow_local_execution": True},
     )
     assert refused.status_code == 403
+
+
+def test_docker_reviewer_does_not_bypass_local_execution_gate(monkeypatch, tmp_path):
+    monkeypatch.setenv("ARENA_DB_PATH", str(tmp_path / "combined-gate.db"))
+    monkeypatch.setenv("ARENA_SERVER_ALLOW_DOCKER_EXECUTION", "1")
+    monkeypatch.delenv("ARENA_SERVER_ALLOW_LOCAL_EXECUTION", raising=False)
+    client = TestClient(server_app)
+
+    refused = client.post(
+        "/runs",
+        json={
+            "benchmark_set": "audit_v1",
+            "reviewer": "docker-command",
+            "docker_image": "arena-bench:1",
+            "command": "python /opt/reviewer.py {case_json}",
+            "mode": "full",
+            "allow_local_execution": True,
+        },
+    )
+
+    assert refused.status_code == 403
+    assert "ARENA_SERVER_ALLOW_LOCAL_EXECUTION" in refused.json()["detail"]
+
+
+def test_api_refuses_docker_execution_without_separate_server_opt_in(monkeypatch, tmp_path):
+    monkeypatch.setenv("ARENA_DB_PATH", str(tmp_path / "docker-gate.db"))
+    monkeypatch.delenv("ARENA_SERVER_ALLOW_DOCKER_EXECUTION", raising=False)
+    client = TestClient(server_app)
+
+    refused = client.post(
+        "/runs",
+        json={
+            "benchmark_set": "audit_v1",
+            "reviewer": "docker-command",
+            "docker_image": "arena-bench:1",
+            "command": "python /opt/reviewer.py {case_json}",
+            "mode": "review",
+        },
+    )
+
+    assert refused.status_code == 403
+    assert "ARENA_SERVER_ALLOW_DOCKER_EXECUTION" in refused.json()["detail"]
+
+
+def test_api_docker_admission_pins_the_pack_before_job_execution(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from arena.server.routes import runs as runs_route
+
+    pack_root = tmp_path / "packs"
+    pack_root.mkdir()
+    pack = pack_root / "audit_v1"
+    shutil.copytree("benchmark_sets/audit_v1", pack)
+    monkeypatch.setenv("ARENA_BENCHMARK_ROOT", str(pack_root))
+    monkeypatch.setenv("ARENA_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.setenv("ARENA_DB_PATH", str(tmp_path / "admission.db"))
+    submitted: dict[str, object] = {}
+
+    class Queue:
+        def submit(self, execute):
+            submitted["execute"] = execute
+            return SimpleNamespace(id="job-1", status="queued")
+
+    monkeypatch.setattr(runs_route, "job_queue", lambda: Queue())
+    client = TestClient(server_app)
+    response = client.post(
+        "/runs",
+        json={"benchmark_set": "audit_v1", "reviewer": "control:perfect", "mode": "review"},
+    )
+    assert response.status_code == 202
+    (pack / "manifest.yaml").chmod(0o755)
+
+    execute = submitted["execute"]
+    assert callable(execute)
+    with pytest.raises(ValidationError, match="changed after execution admission"):
+        execute()
+
+
+def test_api_accepts_only_a_trusted_signed_pack_release(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from arena.attestation import generate_publisher_key, write_private_key, write_trust_store
+    from arena.attestation.pack import attest_pack
+    from arena.server.routes import runs as runs_route
+
+    pack_root = tmp_path / "packs"
+    pack_root.mkdir()
+    pack = pack_root / "audit_v1"
+    shutil.copytree("benchmark_sets/audit_v1", pack)
+    private_key, trusted_key = generate_publisher_key("publisher/api-test")
+    write_private_key(tmp_path / "publisher.key", private_key, "publisher/api-test")
+    write_trust_store(tmp_path / "publisher-trust.json", [trusted_key])
+    release_payload = attest_pack(pack, tmp_path / "publisher.key", tmp_path / "release.json")
+    release_envelope = json.loads((tmp_path / "release.json").read_text(encoding="utf-8"))
+    captured: dict[str, object] = {}
+
+    class Queue:
+        def submit(self, execute):
+            captured["execute"] = execute
+            return SimpleNamespace(id="job-release", status="queued")
+
+    monkeypatch.setenv("ARENA_BENCHMARK_ROOT", str(pack_root))
+    monkeypatch.setenv("ARENA_PACK_TRUST_STORE", str(tmp_path / "publisher-trust.json"))
+    monkeypatch.setattr(runs_route, "job_queue", lambda: Queue())
+
+    def run_benchmark(*args, **kwargs):
+        captured["kwargs"] = kwargs
+        return SimpleNamespace(run_id="release-run")
+
+    monkeypatch.setattr(runs_route, "run_benchmark", run_benchmark)
+    client = TestClient(server_app)
+    response = client.post(
+        "/runs",
+        json={
+            "benchmark_set": "audit_v1",
+            "reviewer": "control:perfect",
+            "mode": "review",
+            "pack_release_envelope": release_envelope,
+        },
+    )
+    assert response.status_code == 202
+    tampered = json.loads(json.dumps(release_envelope))
+    tampered["payload"]["pack_checksum"] = "0" * 64
+    refused = client.post(
+        "/runs",
+        json={
+            "benchmark_set": "audit_v1",
+            "reviewer": "control:perfect",
+            "mode": "review",
+            "pack_release_envelope": tampered,
+        },
+    )
+    assert refused.status_code == 400
+    execute = captured["execute"]
+    assert callable(execute)
+    execute()
+    kwargs = captured["kwargs"]
+    assert isinstance(kwargs, dict)
+    assert kwargs["expected_pack_sha256"] == release_payload.pack_checksum
+    assert kwargs["admitted_pack_checksum"] == release_payload.pack_checksum
+    assert kwargs["admitted_pack_manifest_digest"] == release_payload.snapshot_manifest_digest
+    assert kwargs["pack_release_key_id"] == "publisher/api-test"
+    assert kwargs["pack_release_envelope"] == release_envelope
+    assert kwargs["pack_trust_store_path"] == tmp_path / "publisher-trust.json"
 
 
 def test_api_refuses_reviewer_command_without_server_opt_in(monkeypatch, tmp_path):
@@ -315,6 +642,71 @@ def test_api_rejects_unknown_benchmark_set_and_reviewer(monkeypatch, tmp_path):
     assert client.post("/runs", json={"benchmark_set": "../etc"}).status_code == 400
     assert client.post("/runs", json={"benchmark_set": "missing_pack"}).status_code == 400
     assert client.post("/runs", json={"reviewer": "nonsense"}).status_code == 400
+
+
+def test_api_forwards_docker_model_and_pinned_digest(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from arena.server.routes import runs as runs_route
+
+    captured: dict[str, object] = {}
+    submitted: dict[str, object] = {}
+
+    class Queue:
+        def submit(self, execute):
+            submitted["execute"] = execute
+            return SimpleNamespace(id="job-1", status="queued")
+
+    def create_reviewer(spec, **kwargs):
+        captured["spec"] = spec
+        captured.update(kwargs)
+        return object()
+
+    def run_benchmark(*args, **kwargs):
+        captured["run_args"] = args
+        captured["run_kwargs"] = kwargs
+        return SimpleNamespace(run_id="run-1")
+
+    monkeypatch.setenv("ARENA_SERVER_ALLOW_LOCAL_EXECUTION", "1")
+    monkeypatch.setenv("ARENA_SERVER_ALLOW_DOCKER_EXECUTION", "1")
+    monkeypatch.setattr(runs_route, "job_queue", lambda: Queue())
+    monkeypatch.setattr(runs_route, "create_reviewer", create_reviewer)
+    monkeypatch.setattr(runs_route, "run_benchmark", run_benchmark)
+    client = TestClient(server_app)
+    expected = "a" * 64
+    monkeypatch.setenv("ARENA_TRUSTED_PACK_HASHES", expected)
+
+    response = client.post(
+        "/runs",
+        json={
+            "reviewer": "docker-command",
+            "command": "python reviewer.py {case_json}",
+            "docker_image": "arena-reviewer@sha256:verified",
+            "model": "reviewer-v3",
+            "expected_pack_sha256": expected,
+        },
+    )
+
+    assert response.status_code == 202
+    assert captured["command"] == "python reviewer.py {case_json}"
+    assert captured["docker_image"] == "arena-reviewer@sha256:verified"
+    assert captured["model"] == "reviewer-v3"
+    submitted["execute"]()
+    assert captured["run_kwargs"]["expected_pack_sha256"] == expected
+
+
+def test_api_rejects_caller_supplied_pack_digest_without_server_allowlist(monkeypatch, tmp_path):
+    monkeypatch.setenv("ARENA_DB_PATH", str(tmp_path / "digest.db"))
+    monkeypatch.delenv("ARENA_TRUSTED_PACK_HASHES", raising=False)
+    client = TestClient(server_app)
+
+    response = client.post(
+        "/runs",
+        json={"reviewer": "control:perfect", "expected_pack_sha256": "a" * 64},
+    )
+
+    assert response.status_code == 400
+    assert "server-side digest" in response.json()["detail"]
 
 
 def test_api_token_required_when_configured(monkeypatch, tmp_path):

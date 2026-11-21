@@ -39,6 +39,11 @@ def shipped_case_packs() -> set[str]:
     return packs
 
 
+@pytest.fixture(autouse=True)
+def _allow_unauthenticated_test_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ARENA_SERVER_ALLOW_UNAUTHENTICATED_WRITES", "1")
+
+
 @pytest.fixture
 def benchmark_dir() -> Path:
     return Path("benchmark_sets/v1")

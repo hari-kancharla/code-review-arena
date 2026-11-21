@@ -56,6 +56,7 @@ HttpStyle = Literal["openai", "json"]
 
 class HttpReviewer(BaseReviewer):
     name = "http"
+    oracle_reachable = False
 
     def __init__(
         self,
@@ -80,6 +81,8 @@ class HttpReviewer(BaseReviewer):
         self.reveal_metadata = reveal_metadata
         self.enable_repair = enable_repair
         self.reveal_test_output = reveal_test_output
+        self.metadata_revealed = reveal_metadata
+        self.test_output_revealed = reveal_test_output
         self._transport = transport
 
     def safe_config(self) -> dict[str, object]:

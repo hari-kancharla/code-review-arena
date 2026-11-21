@@ -79,6 +79,7 @@ def create_reviewer(
         return DockerCommandReviewer(
             command,
             docker_image,
+            model or "custom",
             reviewer_timeout_seconds,
             reveal_metadata,
             enable_repair,

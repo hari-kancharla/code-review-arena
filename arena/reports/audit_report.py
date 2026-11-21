@@ -12,7 +12,11 @@ from typing import Any
 from arena.core.config import REPORT_SCHEMA_VERSION
 from arena.core.models import RunResult
 from arena.reports.json_report import read_json_report
-from arena.reports.leaderboard import leaderboard_eligible
+from arena.reports.leaderboard import (
+    completed_timestamp,
+    leaderboard_eligible,
+    trust_decision_from_run,
+)
 from arena.reports.report_schema import AuditReport
 
 AUDIT_BENCHMARK_SET = "audit_v1"
@@ -124,11 +128,19 @@ def build_audit_report_data(
             "limitations": _limitations(benchmark_set),
         }
 
-    latest: dict[tuple[str, str | None, str], RunResult] = {}
+    latest: dict[tuple[str, str | None, str, str, str], RunResult] = {}
     for run in runs:
-        key = (run.reviewer, run.model, run.mode)
+        pack_identity = (
+            run.metadata.snapshot_manifest_digest
+            or run.metadata.pack_checksum
+            or f"legacy:{run.run_id}"
+        )
+        reviewer_identity = run.metadata.reviewer_config_sha256 or f"legacy:{run.run_id}"
+        key = (run.reviewer, run.model, run.mode, pack_identity, reviewer_identity)
         previous = latest.get(key)
-        if previous is None or run.completed_at > previous.completed_at:
+        if previous is None or completed_timestamp(run.completed_at) > completed_timestamp(
+            previous.completed_at
+        ):
             latest[key] = run
 
     reviewer_rows: list[dict[str, Any]] = []
@@ -140,20 +152,23 @@ def build_audit_report_data(
     for run in latest.values():
         metrics = run.deterministic_metrics
         detection = metrics.detection_f_beta if metrics else None
-        validated = metrics.validated_f_beta if metrics else None
-        gap = (detection or 0.0) - (validated or 0.0)
+        legacy_validated = metrics.validated_f_beta if metrics else None
+        validated = metrics.validated_case_rate if metrics else None
+        gap = detection - validated if detection is not None and validated is not None else None
         run_failure_counter: Counter[str] = Counter()
-        if gap > biggest_gap:
+        if gap is not None and gap > biggest_gap:
             biggest_gap = gap
             biggest_gap_label = _reviewer_label(run)
-        if detection is not None and validated is not None and gap >= GAP_THRESHOLD:
+        if gap is not None and gap >= GAP_THRESHOLD:
             gaps.append(
                 {
                     "reviewer": run.reviewer,
                     "model": run.model or "",
                     "mode": run.mode,
                     "detection_f_beta": detection,
-                    "validated_f_beta": validated,
+                    "validated_f_beta": legacy_validated,
+                    "validated_case_rate": validated,
+                    "gap_metric": "validated_case_rate",
                     "gap": round(gap, 6),
                     "run_id": run.run_id,
                 }
@@ -173,7 +188,7 @@ def build_audit_report_data(
                 "detection_f_beta": detection,
                 "validated_precision": metrics.validated_precision if metrics else None,
                 "validated_recall": metrics.validated_recall if metrics else None,
-                "validated_f_beta": validated,
+                "validated_f_beta": legacy_validated,
                 "validated_case_rate": metrics.validated_case_rate if metrics else None,
                 "complete_repair_rate": metrics.complete_repair_rate if metrics else None,
                 "bug_completeness_rate": metrics.bug_completeness_rate if metrics else None,
@@ -200,6 +215,26 @@ def build_audit_report_data(
                 # Which container image the reviewer actually executed in (None on
                 # host/legacy runs). Pins per-run image vetting into the artifact.
                 "reviewer_image_digest": run.metadata.reviewer_image_digest,
+                "pack_checksum": run.metadata.pack_checksum,
+                "snapshot_manifest_digest": run.metadata.snapshot_manifest_digest,
+                "execution_backend": run.execution_backend,
+                "coverage_rate": run.coverage_rate,
+                "pack_digest_externally_verified": (run.metadata.pack_digest_externally_verified),
+                "reviewer_oracle_reachable": run.metadata.reviewer_oracle_reachable,
+                "non_exact_output_used": run.metadata.non_exact_output_used,
+                "reviewer_config_sha256": run.metadata.reviewer_config_sha256,
+                "reviewer_image_id": run.metadata.reviewer_image_id,
+                "execution_images": [
+                    image.model_dump(mode="json") for image in run.metadata.execution_images
+                ],
+                "execution_identity_verified": run.metadata.execution_identity_verified,
+                "pre_review_execution_backend": run.metadata.pre_review_execution_backend,
+                "pre_review_static_analysis_backend": run.metadata.pre_review_static_analysis_backend,
+                "pre_review_evidence_revealed": run.metadata.pre_review_evidence_revealed,
+                "pack_release_envelope_sha256": run.metadata.pack_release_envelope_sha256,
+                "pack_release_proof_required": run.metadata.pack_release_proof_required,
+                "pack_release_proof_verified": run.metadata.pack_release_proof_verified,
+                "comparability": trust_decision_from_run(run),
             }
         )
 
@@ -218,12 +253,16 @@ def build_audit_report_data(
         "empty": False,
         "summary": {
             "benchmark_pack": benchmark_set,
-            "run_count": len(runs),
+            "run_count": len(latest),
             "excluded_run_count": excluded_run_count,
             "case_count": max((run.case_count for run in latest.values()), default=10),
             "reviewers_tested": sorted({_reviewer_label(run) for run in latest.values()}),
             "biggest_detection_validation_gap": (
-                {"reviewer": biggest_gap_label, "gap": round(biggest_gap, 6)}
+                {
+                    "reviewer": biggest_gap_label,
+                    "metric": "validated_case_rate",
+                    "gap": round(biggest_gap, 6),
+                }
                 if biggest_gap_label
                 else None
             ),
@@ -360,30 +399,40 @@ def render_audit_report_markdown(data: dict[str, Any]) -> str:
     if gap:
         lines.append(
             f"- Biggest detection-validation gap: `{gap['reviewer']}` "
-            f"(detection_f_beta - validated_f_beta = {gap['gap']:.3f})"
+            f"(detection_f_beta - validated_case_rate = {gap['gap']:.3f})"
         )
     lines.extend(["", "## 2. Methodology", ""])
     lines.extend(
         [
-            "- Ground truth stays hidden from reviewer prompts and custom-command JSON.",
-            "- Reviewers receive the PR diff, relevant files, and optional test/static output.",
+            "- Serialized reviewer payloads exclude ground truth by default; metadata/test "
+            "disclosure and reviewer isolation are recorded per row.",
+            "- Reviewers receive the PR diff, relevant files, and only explicitly disclosed "
+            "test/static output.",
             "- Full mode applies `suggested_patch`, runs regression tests, and structural validators.",
             "- `validated_case_rate` is the primary full/patch metric: validated cases over "
             "eligible cases.",
             "- `detection_f_beta` scores localization only; the gap below contrasts it with "
-            "the deprecated `validated_f_beta`.",
+            "the canonical `validated_case_rate`.",
             "",
             "## 3. Reviewer Comparison",
             "",
-            "| Reviewer | Model | Mode | Detection F-beta | Validated Case Rate | "
-            "Deterministic Pass Rate | Patch Apply Rate | Test Pass Rate | "
+            "| Reviewer | Model | Mode | Trust | Pack snapshot | Run | Detection F-beta | "
+            "Validated Case Rate | Deterministic Pass Rate | Patch Apply Rate | Test Pass Rate | "
             "Structural Pass Rate | False Positives / Case | Cost / Validated Fix | Latency / Case |",
-            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+            "|---|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
     for row in data["reviewers"]:
+        comparability = row.get("comparability") or {}
+        trust = (
+            "comparable"
+            if comparability.get("eligible") is True
+            else "inspect only: " + ", ".join(comparability.get("reasons") or ["unknown"])
+        )
+        pack_snapshot = row.get("snapshot_manifest_digest") or row.get("pack_checksum")
         lines.append(
-            f"| {row['reviewer']} | {row['model']} | {row['mode']} | "
+            f"| {row['reviewer']} | {row['model']} | {row['mode']} | {trust} | "
+            f"{pack_snapshot[:12] if pack_snapshot else 'not recorded'} | `{row['run_id']}` | "
             f"{_metric_cell(row.get('detection_f_beta'))} | {_format_rate(row.get('validated_case_rate'))} | "
             f"{_format_rate(row.get('deterministic_pass_rate'))} | "
             f"{_format_rate(row.get('patch_apply_rate'))} | "
@@ -396,9 +445,14 @@ def render_audit_report_markdown(data: dict[str, Any]) -> str:
     lines.extend(["", "## 4. Detection vs Validation Gap", ""])
     if data["gaps"]:
         for gap in data["gaps"]:
+            validated = gap.get("validated_case_rate")
+            if validated is None:
+                validated = gap.get("validated_f_beta")
+            if validated is None:
+                continue
             lines.append(
                 f"- `{gap['reviewer']}:{gap['model']}` ({gap['mode']}): detection={gap['detection_f_beta']:.3f}, "
-                f"validated={gap['validated_f_beta']:.3f}, gap={gap['gap']:.3f} "
+                f"validated_case_rate={validated:.3f}, gap={gap['gap']:.3f} "
                 f"(run `{gap['run_id']}`)"
             )
     else:

@@ -28,10 +28,12 @@ that assumption, and reports about the following are in scope:
 
 The local API server is explicitly **not hardened for public exposure**. It is
 meant to run on a trusted machine; exposing it to untrusted callers is outside
-the supported configuration. Local test execution is opt-in
-(`--allow-local-execution`, or `ARENA_SERVER_ALLOW_LOCAL_EXECUTION` for the API)
-because it runs fixture-owned commands on the host; prefer the Docker backend for
-untrusted packs.
+the supported configuration. Write endpoints fail closed unless
+`ARENA_API_TOKEN` is configured; the explicit
+`ARENA_SERVER_ALLOW_UNAUTHENTICATED_WRITES=1` escape hatch is for isolated local
+development only. Local test execution is opt-in (`--allow-local-execution`, or
+`ARENA_SERVER_ALLOW_LOCAL_EXECUTION` for the API) because it runs fixture-owned
+commands on the host; prefer the Docker backend for untrusted packs.
 
 For defense in depth, set `ARENA_TRUSTED_PACK_HASHES` (a space- or comma-separated
 list of pack `sha256` values, as printed by `arena pack-hash`) to restrict local

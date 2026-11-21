@@ -31,7 +31,9 @@ alongside findings, raw patch, post-patch execution and validator results.
 
 Ground truth never enters `CaseContext` prompt rendering. Reviewer patches are applied only
 to `runs/<run-id>/workspaces/<case-id>/`, never to benchmark fixtures. Local execution is
-disabled unless explicitly enabled; cases may instead identify a Docker image.
+disabled unless explicitly enabled; cases may instead identify a Docker image. Review mode
+without the opt-in executes no fixture code, while the opt-in can produce pre-review evidence
+that is recorded as reviewer input.
 
 ## Reproducibility
 

@@ -1,10 +1,11 @@
 """Optional token authentication and execution opt-ins for the API server.
 
-The server is meant for local and trusted-network use. It is not safe to
-expose publicly: set ARENA_API_TOKEN to require a token on run creation, and
-leave ARENA_SERVER_ALLOW_LOCAL_EXECUTION unset so HTTP callers can neither run
-a local command (fixture test commands, custom-command reviewers) nor make the
-server call out to a URL they chose (openai:/http: reviewers).
+The server is meant for local and trusted-network use. Set ARENA_API_TOKEN to
+require a token on run creation. Unauthenticated writes are disabled unless
+ARENA_SERVER_ALLOW_UNAUTHENTICATED_WRITES is explicitly enabled for isolated
+local use. Keep ARENA_SERVER_ALLOW_LOCAL_EXECUTION and
+ARENA_SERVER_ALLOW_DOCKER_EXECUTION unset unless the server is deliberately
+allowed to execute host commands or Docker-backed fixtures.
 """
 
 from __future__ import annotations
@@ -17,6 +18,10 @@ from fastapi import Header, HTTPException
 
 def server_local_execution_enabled() -> bool:
     return os.getenv("ARENA_SERVER_ALLOW_LOCAL_EXECUTION", "").lower() in {"1", "true", "yes"}
+
+
+def server_docker_execution_enabled() -> bool:
+    return os.getenv("ARENA_SERVER_ALLOW_DOCKER_EXECUTION", "").lower() in {"1", "true", "yes"}
 
 
 # Reviewer specs that run entirely in-process: they spawn nothing and open no
@@ -54,17 +59,45 @@ def reviewer_needs_execution_optin(spec: str, command: str | None = None) -> boo
 
 def require_api_token(
     x_arena_token: str | None = Header(default=None),
+    x_arena_write_token: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
 ) -> None:
-    """Reject the request when ARENA_API_TOKEN is set and not presented."""
+    """Require a configured write token unless local test/dev mode is explicit."""
     expected = os.getenv("ARENA_API_TOKEN")
     if not expected:
-        return
-    provided = x_arena_token
+        if os.getenv("ARENA_SERVER_ALLOW_UNAUTHENTICATED_WRITES", "").lower() in {
+            "1",
+            "true",
+            "yes",
+        }:
+            return
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Write API is disabled until ARENA_API_TOKEN is configured; "
+                "set ARENA_SERVER_ALLOW_UNAUTHENTICATED_WRITES=1 only for isolated local use"
+            ),
+        )
+    provided = x_arena_write_token or x_arena_token
     if provided is None and authorization and authorization.lower().startswith("bearer "):
         provided = authorization[len("bearer ") :]
     if provided is None or not _tokens_match(provided, expected):
         raise HTTPException(status_code=401, detail="Missing or invalid API token")
+
+
+def require_read_token(
+    x_arena_token: str | None = Header(default=None),
+    x_arena_read_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> None:
+    expected = os.getenv("ARENA_READ_API_TOKEN")
+    if not expected:
+        return
+    provided = x_arena_read_token or x_arena_token
+    if provided is None and authorization and authorization.lower().startswith("bearer "):
+        provided = authorization[len("bearer ") :]
+    if provided is None or not _tokens_match(provided, expected):
+        raise HTTPException(status_code=401, detail="Missing or invalid read API token")
 
 
 def _tokens_match(provided: str, expected: str) -> bool:

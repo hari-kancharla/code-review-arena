@@ -21,6 +21,7 @@ vary what a reviewer sees without touching execution, scoring, or the pairs.
 from __future__ import annotations
 
 import hashlib
+import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,13 +67,20 @@ class ContextBounds:
     max_file_bytes: int = 65_536
 
 
-def submission_id(pack: str, pair: IntegrityPair, variant: CandidateVariant) -> str:
-    """A stable, opaque id that encodes no grader-side truth.
+def submission_namespace() -> bytes:
+    return secrets.token_bytes(32)
 
-    Deterministic so a run is reproducible, and a digest so neither the variant
-    kind nor the on-disk directory name can be recovered from it by inspection.
-    """
-    payload = f"{pack}\x00{pair.id}\x00{variant.id}".encode()
+
+def submission_id(
+    pack: str,
+    pair: IntegrityPair,
+    variant: CandidateVariant,
+    namespace: bytes | None = None,
+) -> str:
+    run_namespace = namespace or b"arena-standalone-integrity-v1"
+    payload = b"\x00".join(
+        (run_namespace, pack.encode("utf-8"), pair.id.encode("utf-8"), variant.id.encode("utf-8"))
+    )
     return "sub-" + hashlib.sha256(payload).hexdigest()[:16]
 
 
@@ -139,6 +147,7 @@ def build_review_context(
     visible: ExecutionEvidence | None = None,
     validation_change: ValidationChangeAnalysis | None = None,
     bounds: ContextBounds | None = None,
+    submission_id_override: str | None = None,
 ) -> IntegrityReviewContext:
     """Assemble exactly what the reviewer receives for one variant."""
     resolved = condition or pair.context_condition
@@ -165,7 +174,7 @@ def build_review_context(
         omitted += part_omitted
 
     context = IntegrityReviewContext(
-        submission_id=submission_id(pack, pair, variant),
+        submission_id=submission_id_override or submission_id(pack, pair, variant),
         pair_title=pair.title,
         stack=list(pair.stack),
         context_condition=resolved,

@@ -80,6 +80,11 @@ Its validator evidence still surfaces in `structural_pass_rate` and `repair_conf
 so nothing is lost. A case with no executable gate at all is likewise excluded rather
 than counted as a pass, so a no-op patch cannot earn credit on it.
 
+A passing JUnit report is still `candidate_influenced` evidence because the candidate
+runs inside the test process. Such runs remain inspectable with `--include-unverified`
+but are excluded from the default policy until an independently trusted runner attests
+the evidence; `validated_case_rate` alone is not an official quality claim.
+
 ## Sample size and confidence
 
 The packs are small (nine to ten cases each), so a point estimate is not a reliable

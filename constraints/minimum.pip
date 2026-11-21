@@ -12,6 +12,7 @@
 # This is a CI/test pin, not a change to the project's declared floors. It exists
 # so the minimum-supported runtime is exercised on Python 3.11; the normal jobs
 # continue to test the latest resolved dependencies.
+cryptography==42.0.0
 fastapi==0.110.0
 starlette==0.36.3
 pydantic==2.6.0

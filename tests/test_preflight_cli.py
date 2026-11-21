@@ -163,6 +163,12 @@ def test_real_pack_and_missing_path():
     assert any(c.name == "pack" and c.status == "fail" for c in checks)
 
 
+def test_preflight_rejects_invalid_configured_docker_runtime(monkeypatch):
+    monkeypatch.setenv("ARENA_DOCKER_RUNTIME", "runsc;sh")
+    checks = diagnostic.collect_checks(Path("benchmark_sets/audit_v1"), mode="review")
+    assert any(check.name == "docker-runtime" and check.status == "fail" for check in checks)
+
+
 def test_review_mode_still_checks_reviewer_image(setup):
     execution, _, daemon, image = setup
     execution.docker_image = "tests:not-needed"

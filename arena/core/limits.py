@@ -31,7 +31,9 @@ from __future__ import annotations
 MANIFEST_BYTES = 256 * 1024
 CASE_YAML_BYTES = 512 * 1024
 DIFF_BYTES = 4 * 1024 * 1024
+REVIEW_DATASET_BYTES = 64 * 1024 * 1024
 PATCH_BYTES = 4 * 1024 * 1024
+RUN_DOCUMENT_BYTES = 32 * 1024 * 1024
 
 # An individual pack source / test / ground-truth file (read to hash, count
 # lines, scan for contamination, or build reviewer context). Generous, but finite.

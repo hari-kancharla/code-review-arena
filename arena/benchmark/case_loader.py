@@ -182,6 +182,7 @@ def build_context(
     test_output: str = "",
     static_analysis_output: str = "",
     limits: ContextLimits | None = None,
+    reviewer_case_id: str | None = None,
 ) -> CaseContext:
     assert case.case_dir is not None
     diff_text = load_diff(case.case_dir / case.input.diff)
@@ -197,6 +198,7 @@ def build_context(
             stack=case.stack,
             description=case.description,
         ),
+        reviewer_case_id=reviewer_case_id,
         diff=diff_text,
         relevant_files=relevant_files,
         context_truncated=truncated,

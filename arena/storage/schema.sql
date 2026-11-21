@@ -31,7 +31,13 @@ CREATE TABLE IF NOT EXISTS runs (
   cost_per_true_positive REAL,
   cost_per_validated_fix REAL,
   latency_per_case_ms REAL,
+  static_analysis_backend TEXT,
   run_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS run_import_reservations (
+  run_id TEXT PRIMARY KEY,
+  expires_at REAL NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS case_results (
@@ -70,6 +76,48 @@ CREATE TABLE IF NOT EXISTS findings (
   confidence REAL NOT NULL,
   is_true_positive BOOLEAN NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS experiments (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  benchmark_set TEXT NOT NULL,
+  pack_checksum TEXT,
+  snapshot_manifest_digest TEXT,
+  protocol_digest TEXT NOT NULL,
+  visibility TEXT NOT NULL,
+  baseline_variant_id TEXT,
+  baseline_run_id TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS experiment_variants (
+  id TEXT PRIMARY KEY,
+  experiment_id TEXT NOT NULL REFERENCES experiments(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  reviewer TEXT NOT NULL,
+  model TEXT,
+  reviewer_config_sha256 TEXT,
+  mode TEXT NOT NULL,
+  role TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (experiment_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS experiment_runs (
+  experiment_id TEXT NOT NULL REFERENCES experiments(id) ON DELETE CASCADE,
+  variant_id TEXT NOT NULL REFERENCES experiment_variants(id) ON DELETE CASCADE,
+  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  trial_index INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (experiment_id, run_id),
+  UNIQUE (experiment_id, variant_id, trial_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_experiment_runs_trial
+  ON experiment_runs(experiment_id, variant_id, trial_index);
+CREATE INDEX IF NOT EXISTS idx_case_results_run_case
+  ON case_results(run_id, case_id);
 
 CREATE TABLE IF NOT EXISTS validator_results (
   id TEXT PRIMARY KEY,

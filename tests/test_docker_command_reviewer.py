@@ -49,9 +49,25 @@ def test_registry_requires_command_and_image():
         create_reviewer("docker-command", docker_image="python:3.12-slim")
     with pytest.raises(ReviewerError, match="--docker-image is required"):
         create_reviewer("docker-command", command="python x.py")
-    reviewer = create_reviewer("docker-command", command="python x.py", docker_image="img:1")
+    reviewer = create_reviewer(
+        "docker-command", command="python x.py", docker_image="img:1", model="reviewer-v3"
+    )
     assert isinstance(reviewer, DockerCommandReviewer)
     assert reviewer.oracle_reachable is False
+    assert reviewer.model == "reviewer-v3"
+
+
+def test_image_identity_probe_uses_immutable_local_image_id(monkeypatch):
+    from arena.execution.test_executor import TestExecutor
+
+    image_id = "sha256:" + "c" * 64
+    monkeypatch.setattr(
+        TestExecutor,
+        "_probe_docker",
+        staticmethod(lambda command: SimpleNamespace(stdout=image_id + "\n")),
+    )
+
+    assert TestExecutor._image_id("arena-bench:1") == image_id
 
 
 def test_safe_config_records_image_and_redacts_secrets():
@@ -98,6 +114,9 @@ def test_reviewer_fails_closed_when_the_docker_cli_cannot_run(monkeypatch, audit
 
     monkeypatch.setattr(module.TestExecutor, "_docker_available", staticmethod(lambda: True))
     monkeypatch.setattr(module.TestExecutor, "_image_present", staticmethod(lambda image: True))
+    monkeypatch.setattr(
+        module.TestExecutor, "_image_id", staticmethod(lambda image: "sha256:" + "d" * 64)
+    )
 
     def raise_execution_error(*args, **kwargs):
         raise ExecutionError("docker binary missing")
@@ -121,8 +140,12 @@ def test_review_runs_inside_the_hardened_executor_invocation(monkeypatch, audit_
         payload = '{"findings": [], "overall_risk": "none", "review_summary": "ok"}'
         return SupervisedResult(returncode=0, stdout=payload, stderr="", timed_out=False)
 
+    monkeypatch.setenv("ARENA_DOCKER_RUNTIME", "runsc")
     monkeypatch.setattr(module.TestExecutor, "_docker_available", staticmethod(lambda: True))
     monkeypatch.setattr(module.TestExecutor, "_image_present", staticmethod(lambda image: True))
+    monkeypatch.setattr(
+        module.TestExecutor, "_image_id", staticmethod(lambda image: "sha256:" + "d" * 64)
+    )
     monkeypatch.setattr(module, "run_supervised", fake_run_supervised)
     case = load_cases(audit_benchmark_dir)[0]
     reviewer = DockerCommandReviewer("python reviewer.py {case_id}", "img:1", timeout_seconds=10)
@@ -137,12 +160,13 @@ def test_review_runs_inside_the_hardened_executor_invocation(monkeypatch, audit_
         "--security-opt no-new-privileges",
         "--read-only",
         "--pull never",
+        "--runtime runsc",
     ):
         assert flag in joined, flag
     assert ":/workspace:ro" in joined
     # The command ends with the image and the container-side argv, and the
     # placeholder carried the case's real id (never a host path).
-    assert joined.endswith(f"img:1 python reviewer.py {case.id}")
+    assert joined.endswith(f"sha256:{'d' * 64} python reviewer.py {case.id}")
 
 
 def test_workspace_mount_is_read_only_for_reviewer_payloads(tmp_path):
@@ -178,11 +202,17 @@ def test_review_records_resolved_image_digest(audit_benchmark_dir, monkeypatch):
     monkeypatch.setattr(module.TestExecutor, "_docker_available", staticmethod(lambda: True))
     monkeypatch.setattr(module.TestExecutor, "_image_present", staticmethod(lambda image: True))
     digest = "img@sha256:" + "a" * 64
+    image_id = "sha256:" + "b" * 64
     seen: list[str] = []
     monkeypatch.setattr(
         module.TestExecutor,
         "_image_digest",
         staticmethod(lambda image: seen.append(image) or digest),
+    )
+    monkeypatch.setattr(
+        module.TestExecutor,
+        "_image_id",
+        staticmethod(lambda image: image_id),
     )
     result = SimpleNamespace(
         returncode=0,
@@ -196,8 +226,9 @@ def test_review_records_resolved_image_digest(audit_benchmark_dir, monkeypatch):
     monkeypatch.setattr(module, "run_supervised", lambda *a, **k: result)
     response = reviewer.review(_review_context(audit_benchmark_dir))
     assert response.parse_status == "exact"
-    assert seen == ["img:1"]
+    assert seen == [image_id]
     assert reviewer.safe_config()["docker_image_digest"] == digest
+    assert reviewer.safe_config()["docker_image_id"] == image_id
 
 
 def test_failed_review_leaves_digest_unresolved(audit_benchmark_dir, monkeypatch):
@@ -206,12 +237,15 @@ def test_failed_review_leaves_digest_unresolved(audit_benchmark_dir, monkeypatch
 
     reviewer = DockerCommandReviewer("python x.py", "img:1")
     probed = Mock()
+    probed_id = Mock()
     monkeypatch.setattr(module.TestExecutor, "_image_digest", probed)
+    monkeypatch.setattr(module.TestExecutor, "_image_id", probed_id)
     monkeypatch.setattr(module.TestExecutor, "_docker_available", staticmethod(lambda: True))
     monkeypatch.setattr(module.TestExecutor, "_image_present", staticmethod(lambda image: False))
     assert reviewer.review(_review_context(audit_benchmark_dir)).parse_status == "invalid"
     assert reviewer.safe_config()["docker_image_digest"] is None
     probed.assert_not_called()
+    probed_id.assert_not_called()
 
 
 docker_tests = pytest.mark.skipif(

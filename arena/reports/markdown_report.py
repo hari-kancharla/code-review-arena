@@ -133,7 +133,7 @@ def render_markdown(run: RunResult) -> str:
         (result.case_id, item)
         for result in run.case_results
         for item in result.scored_findings
-        if not item.is_true_positive
+        if not item.is_true_positive and not item.is_neutral
     ]
     missed = [result.case_id for result in run.case_results if not result.bug_found]
     lines.extend(["## False Positive Summary", ""])

@@ -8,10 +8,11 @@ pulls. It reuses the same hardened invocation as the Docker test backend
 **read-only** at `/workspace`.
 
 Unlike `custom-command` — a host process that can always read every pack's
-`reference.patch` — a `docker-command` review is a **blind** measurement: runs
-record `reviewer_oracle_reachable: false` and are eligible for the default
-leaderboard policy (Docker-backed, full coverage, externally verified pack,
-exact output).
+`reference.patch` — a `docker-command` review is a **blind** reviewer input when no
+pre-review test/static-analysis evidence is enabled: runs record
+`reviewer_oracle_reachable: false`. It can satisfy the default leaderboard policy
+(Docker-backed, full coverage, externally verified pack, exact output), but Docker
+is not an independent evaluator and does not make the result official-verified.
 
 ## Example
 
@@ -56,8 +57,14 @@ values stay single arguments).
   per run (the same tag can point elsewhere later). No digest is recorded when
   the daemon or image was missing — the container never ran. The digest is
   evidence, not certification: it does not prove the image is answer-free.
-- The API server treats `docker-command` like `custom-command`: it requires the
-  local-execution opt-in (`ARENA_SERVER_ALLOW_LOCAL_EXECUTION`).
+- The API server requires the separate Docker execution opt-in
+  (`ARENA_SERVER_ALLOW_DOCKER_EXECUTION=1`) for `docker-command` and for
+  image-declared fixture execution. It does not mount the Docker socket into the
+  default Compose deployment.
+- `ARENA_DOCKER_RUNTIME` may name a runtime already registered with Docker, such as
+  an operator-configured `runsc`. Arena passes it through and records it in run
+  metadata; it does not install or verify that runtime. Runtime selection is defense
+  in depth, not a trust upgrade.
 - The container runs as a non-root user mapped to the caller; the payload
   directory is cleaned up after every review.
 

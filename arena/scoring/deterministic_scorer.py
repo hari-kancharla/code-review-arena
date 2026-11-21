@@ -8,10 +8,17 @@ from arena.core.models import (
     DeterministicCaseScore,
     DeterministicMetrics,
 )
-from arena.execution.test_executor import TestExecutionResult
+from arena.execution.test_executor import (
+    UNAVAILABLE_EXECUTION_ERRORS,
+    TestExecutionResult,
+    execution_error_is_unavailable,
+)
 from arena.patching.patch_models import PatchApplyResult
 from arena.scoring.metrics import f_beta_score, precision, rate, recall, wilson_interval
 from arena.validators.base import ValidatorResult
+
+_INCONCLUSIVE_EXECUTION_ERRORS = UNAVAILABLE_EXECUTION_ERRORS
+
 
 # Executor errors that mean the harness never obtained a verdict, as opposed to
 # the suite returning one.
@@ -24,26 +31,9 @@ from arena.validators.base import ValidatorResult
 # triggers none of them. Only conditions the reviewer cannot influence -- an
 # absent backend, an unusable pack command, or the run's own wall-clock deadline
 # cutting the suite short -- are inconclusive.
-_INCONCLUSIVE_EXECUTION_ERRORS = frozenset(
-    {
-        "test_deadline_truncated",
-        "docker_required_but_unavailable",
-        "docker_image_not_present",
-        "local_execution_disabled",
-        "workspace_not_found",
-        "empty_test_command",
-    }
-)
-
-
 def _is_inconclusive(tests: TestExecutionResult | None) -> bool:
     """Whether the harness, not the suite, is why there is no pass."""
-    if tests is None:
-        return False
-    error = tests.error or ""
-    return error in _INCONCLUSIVE_EXECUTION_ERRORS or error.startswith(
-        ("test_runner_unavailable", "invalid_test_command")
-    )
+    return tests is not None and execution_error_is_unavailable(tests.error)
 
 
 def is_execution_backed(case: BenchmarkCase) -> bool:

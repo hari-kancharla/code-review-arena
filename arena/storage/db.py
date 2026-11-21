@@ -9,7 +9,7 @@ from pathlib import Path
 
 from arena.core.errors import StorageError
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 # Bounded retry for the one-off WAL switch when several connections open a brand
 # new database at once (see _enable_wal); ~0.5s worst case.
 _WAL_ATTEMPTS = 10
@@ -127,8 +127,73 @@ def _migrate_v2(connection: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_v3(connection: sqlite3.Connection) -> None:
+    _add_columns(connection, "runs", {"static_analysis_backend": "TEXT"})
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS experiments (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL,
+          benchmark_set TEXT NOT NULL,
+          pack_checksum TEXT,
+          snapshot_manifest_digest TEXT,
+          protocol_digest TEXT NOT NULL,
+          visibility TEXT NOT NULL,
+          baseline_variant_id TEXT,
+          baseline_run_id TEXT,
+          created_at TEXT NOT NULL
+        )"""
+    )
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS experiment_variants (
+          id TEXT PRIMARY KEY,
+          experiment_id TEXT NOT NULL REFERENCES experiments(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          reviewer TEXT NOT NULL,
+          model TEXT,
+          reviewer_config_sha256 TEXT,
+          mode TEXT NOT NULL,
+          role TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE (experiment_id, name)
+        )"""
+    )
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS experiment_runs (
+          experiment_id TEXT NOT NULL REFERENCES experiments(id) ON DELETE CASCADE,
+          variant_id TEXT NOT NULL REFERENCES experiment_variants(id) ON DELETE CASCADE,
+          run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+          trial_index INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (experiment_id, run_id),
+          UNIQUE (experiment_id, variant_id, trial_index)
+        )"""
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_experiment_runs_trial "
+        "ON experiment_runs(experiment_id, variant_id, trial_index)"
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_case_results_run_case ON case_results(run_id, case_id)"
+    )
+
+
+def _migrate_v4(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS run_import_reservations (
+          run_id TEXT PRIMARY KEY,
+          expires_at REAL NOT NULL
+        )"""
+    )
+
+
 # Ordered migration steps; entry N migrates a version-(N-1) database to N.
-_MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_migrate_v1, _migrate_v2]
+_MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
+    _migrate_v1,
+    _migrate_v2,
+    _migrate_v3,
+    _migrate_v4,
+]
 
 
 def _too_new(version: int) -> StorageError:

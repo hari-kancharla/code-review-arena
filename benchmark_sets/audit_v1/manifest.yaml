@@ -4,6 +4,7 @@ name: CodeReview Arena Audit Pack v1
 # upstream fix date applies. Not a claim of immunity: once this repository
 # is public the pack is its own answer key, which published_date records.
 default_origin_kind: authored
+published_date: "2026-05-27"
 cases:
   - security_fastapi_multitenant_admin_bypass_001
   - distributed_kafka_duplicate_event_001

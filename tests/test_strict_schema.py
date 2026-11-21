@@ -25,6 +25,7 @@ from arena.core.models import (
     LineRange,
     MetricsConfig,
     ReviewResult,
+    RunMetadata,
     ScoreWeights,
     ScoringConfig,
     ValidationConfig,
@@ -211,7 +212,34 @@ def test_create_run_request_strict_and_bounded():
     with pytest.raises(ValidationError):
         CreateRunRequest(max_wall_seconds=0)  # must be positive when supplied
     with pytest.raises(ValidationError):
+        CreateRunRequest(expected_pack_sha256="not-a-digest")
+    with pytest.raises(ValidationError):
+        CreateRunRequest(docker_image="x" * (limits.DOCKER_IMAGE_REF_LEN + 1))
+    with pytest.raises(ValidationError):
         CreateRunRequest(unknown_field=1)  # forbid extra
+
+
+def test_run_trust_disclosures_reject_coercion():
+    for field in (
+        "reviewer_oracle_reachable",
+        "metadata_assisted",
+        "test_assisted",
+        "pack_checksum_verified",
+        "snapshot_integrity_verified",
+        "non_exact_output_used",
+    ):
+        with pytest.raises(ValidationError):
+            RunMetadata(
+                prompt_version="v1",
+                benchmark_version="v1",
+                **{field: 0},
+            )
+    with pytest.raises(ValidationError):
+        RunMetadata(
+            prompt_version="v1",
+            benchmark_version="v1",
+            pack_digest_externally_verified="false",
+        )
 
 
 # --- Corrective commit: completing the contract ----------------------------- #

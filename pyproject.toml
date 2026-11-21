@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [{name = "Hari Kancharla"}]
 dependencies = [
+  "cryptography>=42.0",
   "fastapi>=0.110",
   "httpx>=0.27",
   "pydantic>=2.6",
@@ -49,7 +50,7 @@ arena = "arena.cli.main:app"
 include = ["arena*"]
 
 [tool.setuptools.package-data]
-arena = ["storage/schema.sql"]
+arena = ["storage/schema.sql", "review_eval/workbench.html", "review_eval/workbench.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
