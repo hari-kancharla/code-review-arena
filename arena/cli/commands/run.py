@@ -8,6 +8,7 @@ import typer
 from rich.console import Console
 
 from arena.benchmark.benchmark_runner import run_benchmark
+from arena.cli.verdict import repair_verdict
 from arena.core import limits
 from arena.core.config import runs_path
 from arena.core.errors import ArenaError
@@ -66,6 +67,7 @@ def run(
     benchmark_set: Path,
     reviewer_spec: str,
     mode: Literal["review", "patch", "full"],
+    case_id: str | None,
     beta: float | None,
     allow_local_execution: bool,
     command: str | None,
@@ -78,12 +80,17 @@ def run(
     max_cost: float | None = None,
     model: str | None = None,
     expected_pack_sha256: str | None = None,
+    pack_release_statement_sha256: str | None = None,
+    pack_release_key_id: str | None = None,
+    pack_release_envelope: dict[str, object] | None = None,
+    pack_trust_store_path: Path | None = None,
     model_knowledge_cutoff: str | None = None,
     model_cutoff_basis: str | None = None,
     model_cutoff_source: str | None = None,
     cutoff_grace_days: int = limits.DEFAULT_CUTOFF_GRACE_DAYS,
     reviewer_retrieval: str = "unknown",
     docker_image: str | None = None,
+    attestation_key_path: Path | None = None,
 ) -> None:
     # Enforce the centralized string caps before reviewer creation (Typer cannot
     # express max-length on these string options directly).
@@ -114,11 +121,16 @@ def run(
             benchmark_set,
             reviewer,
             mode=mode,
+            case_id=case_id,
             beta=beta,
             allow_local_execution=allow_local_execution,
             max_wall_seconds=max_wall_seconds,
             max_cost=max_cost,
             expected_pack_sha256=expected_pack_sha256,
+            pack_release_statement_sha256=pack_release_statement_sha256,
+            pack_release_key_id=pack_release_key_id,
+            pack_release_envelope=pack_release_envelope,
+            pack_trust_store_path=pack_trust_store_path,
             model_knowledge_cutoff=model_knowledge_cutoff,
             model_knowledge_cutoff_basis=model_cutoff_basis,
             model_knowledge_cutoff_source=model_cutoff_source,
@@ -128,6 +140,25 @@ def run(
     except ArenaError as exc:
         Console(stderr=True).print(f"[red]ERROR[/red] {exc}")
         raise typer.Exit(code=1) from exc
+
+    if attestation_key_path is not None:
+        from arena.attestation import attest_run
+        from arena.reports.bundle import verify_bundle
+
+        run_dir = runs_path() / result.run_id
+        bundle = verify_bundle(run_dir)
+        if not bundle.ok or bundle.bundle_id is None:
+            raise RuntimeError("run evidence bundle became invalid before attestation")
+        statement = attest_run(
+            run_dir,
+            attestation_key_path,
+            expected_run=result,
+            expected_bundle_id=bundle.bundle_id,
+        )
+        Console(stderr=True).print(
+            f"[green]RUNNER-ATTESTED[/green] {statement.run_id} "
+            f"bundle={statement.bundle_id} (official_verified=false)"
+        )
 
     if result.budget_stopped_reason:
         Console(stderr=True).print(
@@ -139,6 +170,17 @@ def run(
             "[yellow]WARNING[/yellow] benchmark pack content does not match its stored "
             "pack.sha256; results may come from a tampered pack."
         )
+    if result.execution_backend == "none" and not result.metadata.pre_review_evidence_revealed:
+        execution_note = "none (review-only; no fixture execution)"
+    elif result.execution_backend == "trusted-local":
+        execution_note = "trusted-local (explicit host execution; not isolated)"
+    elif result.execution_backend == "docker":
+        execution_note = "docker (containerized test execution; not official verification)"
+    else:
+        execution_note = result.execution_backend
+    if result.metadata.pre_review_evidence_revealed:
+        execution_note += "; pre-review evidence supplied"
+    Console(stderr=True).print(f"Execution backend: {execution_note}")
     if result.metadata.non_exact_output_used:
         counts = dict(result.metadata.reviewer_parse_status_counts)
         Console(stderr=True).print(
@@ -208,6 +250,10 @@ def run(
             raise typer.Exit(code=1)
         return
 
+    verdict = repair_verdict(result)
+    Console().print(
+        f"[bold {verdict.style}]{verdict.label}[/bold {verdict.style}]  {verdict.detail}"
+    )
     Console().print(
         f"[green]Completed[/green] {result.run_id}: review_quality_score={result.total_score:.1f}, "
         f"bugs={result.bugs_found}/{result.case_count}, false_positives={result.false_positives}"
