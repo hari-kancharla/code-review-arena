@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -461,7 +462,8 @@ def test_cli_rejects_external_reviewers_without_execution_optin(tmp_path):
         ],
     )
     assert result.exit_code != 0
-    assert "allow-reviewer-execution" in result.output
+    # CI runners force colour; strip ANSI styling before matching option names.
+    assert "allow-reviewer-execution" in re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", result.output)
     assert not (tmp_path / "pilot" / "plan.json").exists()
 
 

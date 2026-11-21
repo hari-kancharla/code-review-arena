@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -198,5 +199,7 @@ def test_module_entrypoint():
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert "--reviewer" in result.stdout
-    assert "--json" in result.stdout
+    # CI runners force colour; strip ANSI styling before matching option names.
+    plain = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", result.stdout)
+    assert "--reviewer" in plain
+    assert "--json" in plain

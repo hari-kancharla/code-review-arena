@@ -260,7 +260,10 @@ docker_tests = pytest.mark.skipif(
 
 
 @docker_tests
-def test_real_docker_run_passes_and_records_digest(tmp_path):
+def test_real_docker_run_records_digest_and_requires_test_evidence(tmp_path):
+    # A pulled image carries a registry digest, which the run must record. The
+    # command exits 0 but is not pytest, so it produces no machine-readable test
+    # evidence and must not count as a pass.
     request = TestExecutionRequest(
         case_id="dockint",
         workspace_path=tmp_path,
@@ -270,7 +273,10 @@ def test_real_docker_run_passes_and_records_digest(tmp_path):
     )
     result = TestExecutor().execute(request)
     assert result.execution_mode == "docker"
-    assert result.passed is True
+    assert result.ran is True
+    assert result.exit_code == 0
+    assert result.passed is False
+    assert result.error == "machine_test_evidence_unsupported"
     assert result.image_digest is not None
     assert "sha256:" in result.image_digest
 
