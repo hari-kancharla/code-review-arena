@@ -1,0 +1,593 @@
+/* PR reviews: the counts for every planned review, then one trial as ruled sections
+ * beside a sticky index. Marks follow the shared kit: filled is captured or judged
+ * a real issue, hollow is invalid or a false positive, a dash is nothing to show.
+ * Every rule is scoped under .root so it outranks the shell's element styles. */
+
+.root {
+  min-width: 0;
+}
+.root .sections a,
+.root.empty a {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root .sections a:hover,
+.root.empty a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* The source of the pilot, printed under the page description. */
+.root.source {
+  color: var(--fg);
+  font: 400 0.875rem/1.4 var(--font-mono);
+  margin: 0;
+}
+.root.source span {
+  color: var(--fg-muted);
+  font-size: 0.75rem;
+  margin-right: 12px;
+}
+
+/* ---- Counts ------------------------------------------------------------------- */
+
+.root .counts {
+  border-bottom: 1px solid var(--line);
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0;
+  padding: 0 0 clamp(22px, 2.6vw, 30px);
+  row-gap: 20px;
+}
+.root .counts > div {
+  display: grid;
+  gap: 6px;
+}
+.root .counts dt {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.3 var(--font-mono);
+}
+.root .counts dd {
+  color: var(--fg);
+  font: 500 clamp(1.5rem, 1.1rem + 1.1vw, 2rem) / 1.1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+/* ---- Reading layout ------------------------------------------------------------ */
+
+.root .reading {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+  margin-top: clamp(28px, 4vw, 44px);
+}
+.root .aside {
+  align-self: stretch;
+}
+.root .sections {
+  min-width: 0;
+}
+.root .section {
+  border-top: 1px solid var(--line);
+  padding: clamp(22px, 2.6vw, 30px) 0 clamp(36px, 4.4vw, 56px);
+  scroll-margin-top: calc(var(--nav-top) + var(--nav-h) + 24px);
+}
+.root .sections > .section:first-child,
+.root .trials + .section {
+  border-top: 0;
+  padding-top: 0;
+}
+.root .section:last-child {
+  padding-bottom: 0;
+}
+.root .section > h2 {
+  font-size: var(--text-section);
+  margin: 0 0 20px;
+}
+
+/* Trial switch: plain links, the current one ruled in black. */
+.root .trials {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+  margin: 0 0 clamp(22px, 2.6vw, 30px);
+}
+.root .trials a {
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  color: var(--fg-muted);
+  display: inline-flex;
+  font: 400 0.875rem/1 var(--font-mono);
+  margin-bottom: -1px;
+  min-height: 44px;
+  text-decoration: none;
+}
+.root .trials a:hover {
+  color: var(--fg);
+}
+.root .trials a[aria-current="page"] {
+  border-bottom-color: var(--fg);
+  color: var(--fg);
+  font-weight: 500;
+}
+
+/* ---- Reviewers ----------------------------------------------------------------- */
+
+.root .identities {
+  border-top: 1px solid var(--fg);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.root .identities li {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  padding: 13px 0;
+}
+.root .role,
+.root .kind {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.5 var(--font-mono);
+}
+.root .identities strong {
+  color: var(--fg);
+  font: 500 0.9375rem/1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Scores -------------------------------------------------------------------- */
+
+.root .scores {
+  border-collapse: collapse;
+  border-top: 1px solid var(--fg);
+  width: 100%;
+}
+.root .scores caption {
+  caption-side: top;
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.5 var(--font-mono);
+  padding-bottom: 10px;
+  text-align: left;
+}
+.root .scores th,
+.root .scores td {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  padding: 12px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+.root .scores thead th {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.5 var(--font-mono);
+  padding: 9px 0;
+}
+.root .scores tbody th {
+  color: var(--fg);
+  font: 400 0.9375rem/1.4 var(--font-sans);
+  width: 34%;
+}
+.root .rate {
+  align-items: center;
+  color: var(--fg);
+  display: flex;
+  font: 400 0.875rem/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  gap: 14px;
+  padding-right: var(--gutter);
+}
+.root .bar {
+  background: var(--line);
+  display: block;
+  flex: 1;
+  height: 3px;
+  max-width: 220px;
+}
+.root .bar i {
+  background: var(--fg);
+  display: block;
+  height: 100%;
+}
+.root .statement {
+  color: var(--fg);
+  font-size: var(--text-lead);
+  letter-spacing: -0.012em;
+  line-height: 1.4;
+  margin: 0 0 16px;
+}
+.root .reasons {
+  border-top: 1px solid var(--fg);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.root .reasons li {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg);
+  column-gap: 14px;
+  display: grid;
+  font-size: 0.9375rem;
+  grid-template-columns: 12px minmax(0, 1fr);
+  line-height: 1.5;
+  padding: 11px 0;
+}
+
+/* ---- Pull requests ------------------------------------------------------------- */
+
+.root .results {
+  border-top: 1px solid var(--fg);
+}
+.root .columns,
+.root .pr > summary {
+  align-items: center;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 168px 168px;
+}
+.root .columns {
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.5 var(--font-mono);
+  padding: 9px 0 9px 26px;
+}
+.root .pr {
+  border-bottom: 1px solid var(--line-soft);
+}
+.root .pr > summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 48px;
+  padding: 6px 0 6px 26px;
+  position: relative;
+  transition: background-color var(--dur-fast) ease;
+}
+.root .pr > summary::-webkit-details-marker {
+  display: none;
+}
+.root .pr > summary::before {
+  color: var(--fg-muted);
+  content: "+";
+  font: 400 0.875rem/1 var(--font-mono);
+  left: 4px;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.root .pr[open] > summary::before {
+  content: "–";
+}
+.root .pr > summary:hover {
+  background: var(--fill-panel);
+}
+.root .pr > summary:focus-visible {
+  outline-offset: -2px;
+}
+.root .prName {
+  color: var(--fg);
+  font: 500 0.875rem/1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.root .status {
+  align-items: center;
+  color: var(--fg);
+  display: inline-flex;
+  font: 400 0.8125rem/1.4 var(--font-mono);
+  gap: 9px;
+}
+/* The column heads name the two sides on wide screens; the words stay for screen readers. */
+.root .statusRole {
+  clip: rect(0 0 0 0);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+.root .prBody {
+  padding: 6px 0 26px 26px;
+}
+.root .origin {
+  font: 400 0.8125rem/1.4 var(--font-mono);
+  margin: 0 0 20px;
+}
+.root .sides {
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 28px;
+}
+.root .side {
+  min-width: 0;
+}
+.root .sideHead {
+  align-items: baseline;
+  border-bottom: 1px solid var(--fg);
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 10px;
+}
+.root .sideHead h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+.root .sideHead p {
+  align-items: center;
+  color: var(--fg-muted);
+  display: inline-flex;
+  font: 400 0.75rem/1.4 var(--font-mono);
+  gap: 8px;
+  margin: 0;
+}
+.root .reason {
+  color: var(--fg);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.root .none {
+  color: var(--fg-muted);
+  font-size: 0.9375rem;
+  margin: 12px 0 0;
+}
+.root .findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.root .findings > li {
+  border-bottom: 1px solid var(--line-soft);
+  overflow-wrap: anywhere;
+  padding: 14px 0;
+}
+.root .verdict {
+  align-items: center;
+  color: var(--fg);
+  display: flex;
+  font: 500 0.75rem/1.4 var(--font-mono);
+  gap: 9px;
+  margin: 0 0 8px;
+}
+.root .findingText {
+  color: var(--fg);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+.root .where {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.6 var(--font-mono);
+  margin: 0;
+}
+
+/* Disclosures open in place, with the same plus and minus as the rest of the site. */
+.root .more > summary,
+.root .rest > summary {
+  color: var(--fg);
+  cursor: pointer;
+  display: inline-block;
+  font: 400 0.8125rem/1.4 var(--font-mono);
+  list-style: none;
+  padding-block: 9px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root .more > summary::-webkit-details-marker,
+.root .rest > summary::-webkit-details-marker {
+  display: none;
+}
+.root .more > summary::before,
+.root .rest > summary::before {
+  content: "+";
+  display: inline-block;
+  text-decoration: none;
+  width: 1.4em;
+}
+.root .more[open] > summary::before,
+.root .rest[open] > summary::before {
+  content: "–";
+}
+.root .more > summary:hover,
+.root .rest > summary:hover {
+  text-decoration-color: currentColor;
+}
+.root .findings .more {
+  margin-top: 2px;
+}
+.root .more p {
+  color: var(--fg-body);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  margin: 2px 0 8px;
+  white-space: pre-wrap;
+}
+.root .rest > summary {
+  padding-block: 14px;
+}
+.root .results > .rest[open] > summary {
+  border-bottom: 1px solid var(--line-soft);
+  display: block;
+}
+.root .revisions {
+  margin: 2px 0 0;
+}
+.root .revisions > div {
+  column-gap: 14px;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  padding: 2px 0;
+}
+.root .revisions dt {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.6 var(--font-mono);
+}
+.root .revisions dd {
+  color: var(--fg);
+  font: 400 0.75rem/1.6 var(--font-mono);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Evidence ------------------------------------------------------------------ */
+
+.root .facts {
+  border-top: 1px solid var(--fg);
+  margin: 0;
+}
+.root .facts > div {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  padding: 11px 0;
+}
+.root .facts dt {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.5 var(--font-mono);
+}
+.root .facts dd {
+  color: var(--fg);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  margin: 0;
+}
+.root .note {
+  color: var(--fg-body);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  margin: 16px 0 0;
+  max-width: 68ch;
+}
+
+/* ---- No pilot ------------------------------------------------------------------ */
+
+.root.empty {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 62ch;
+}
+.root.empty h2 {
+  align-items: center;
+  display: flex;
+  font-size: clamp(1.375rem, 0.9vw + 1.1rem, 1.875rem);
+  gap: 14px;
+  margin: 0;
+}
+.root.empty p {
+  color: var(--fg-body);
+  font-size: var(--text-lead);
+  letter-spacing: -0.012em;
+  line-height: 1.5;
+  margin: 0;
+}
+.root.empty a {
+  align-items: center;
+  display: inline-flex;
+  font: 500 0.875rem/1.2 var(--font-mono);
+  min-height: 44px;
+}
+
+/* ---- Narrower screens ---------------------------------------------------------- */
+
+@media (max-width: 1023px) {
+  .root .reading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root .aside {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .root .counts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .root .identities li {
+    grid-template-columns: 88px minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .root .kind {
+    grid-column: 2;
+  }
+  .root .scores tbody th {
+    width: 38%;
+  }
+  .root .rate {
+    gap: 8px;
+    padding-right: 12px;
+  }
+  .root .bar {
+    display: none;
+  }
+  /* Two lines per pull request: its name, then both statuses with their side named. */
+  .root .columns {
+    display: none;
+  }
+  .root .pr > summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    padding-block: 11px;
+  }
+  .root .pr > summary::before {
+    top: 14px;
+    transform: none;
+  }
+  .root .prName {
+    flex-basis: 100%;
+  }
+  .root .status {
+    white-space: nowrap;
+  }
+  .root .statusRole {
+    clip: auto;
+    color: var(--fg-muted);
+    height: auto;
+    overflow: visible;
+    position: static;
+    width: auto;
+  }
+  .root .prBody {
+    padding-left: 0;
+  }
+  .root .sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root .more > summary,
+  .root .rest > summary {
+    padding-block: 13px;
+  }
+  .root .origin a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+  .root .origin {
+    margin-bottom: 8px;
+  }
+  .root .facts > div {
+    align-items: center;
+    column-gap: 16px;
+    grid-template-columns: 96px minmax(0, 1fr);
+    min-height: 48px;
+    padding: 2px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root .pr > summary {
+    transition: none;
+  }
+}

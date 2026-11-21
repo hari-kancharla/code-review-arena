@@ -1,16 +1,18 @@
 import { DocsLayout } from "../../../components/DocsLayout";
 import { PageHeader } from "../../../components/PageHeader";
 
+
+export const metadata = { title: "Audit pack v1" };
+
 export default function AuditPackV1Page() {
   return (
     <>
       <PageHeader
         eyebrow="Docs"
-        title="Audit Pack v1"
+        title="Audit pack v1"
         description="Harder patch-backed failures for security, distributed systems, RAG, concurrency, and idempotency."
       />
       <DocsLayout>
-        <h1>Audit Pack v1</h1>
         <p>
           Audit Pack v1 is a curated 10-case pack for reviewers that must localize a defect,
           supply a patch, pass regression tests, and satisfy structural validators. Cases span
@@ -32,7 +34,7 @@ export default function AuditPackV1Page() {
         </ul>
         <h2>Reference patches</h2>
         <p>
-          Each case ships <code>reference.patch</code>. Run{" "}
+          Each case ships a <code>reference.patch</code>. Run{" "}
           <code>arena run benchmark_sets/audit_v1 --reviewer reference-patch --mode full --allow-local-execution</code>{" "}
           to validate the static artifacts.
         </p>

@@ -32,6 +32,32 @@ export type AuditReviewerRow = {
   latency_per_case_ms: number | null;
   run_id: string;
   primary_failure_mode?: string | null;
+  run_status?: string;
+  pack_checksum_verified?: boolean | null;
+  reviewer_image_digest?: string | null;
+  pack_checksum?: string | null;
+  snapshot_manifest_digest?: string | null;
+  execution_backend?: string | null;
+  coverage_rate?: number | null;
+  pack_digest_externally_verified?: boolean | null;
+  reviewer_oracle_reachable?: boolean | null;
+  non_exact_output_used?: boolean | null;
+  reviewer_config_sha256?: string | null;
+  reviewer_image_id?: string | null;
+  execution_images?: Array<{
+    image_ref: string;
+    image_id: string;
+    image_digest: string | null;
+  }>;
+  execution_identity_verified?: boolean | null;
+  comparability?: {
+    policy_version: number;
+    assurance?: "self_reported";
+    official_verified?: false;
+    eligible: boolean;
+    integrity_admissible: boolean;
+    reasons: string[];
+  } | null;
 };
 
 export type AuditReport = {
@@ -121,10 +147,11 @@ export function loadReportLeaderboardRows(): LeaderboardRow[] {
       run_id: row.run_id,
       benchmark_set: "audit_v1",
       detail_available: false,
-      // These are the audit results committed to the repository, not the viewer's
-      // own runs. The marker is what lets the table say so out loud.
       source: "shipped-snapshot" as const,
       verified: false,
+      verification_reasons: row.comparability?.reasons ?? ["shipped_snapshot"],
+      pack_checksum: row.pack_checksum ?? null,
+      pack_snapshot_digest: row.snapshot_manifest_digest ?? null,
       score: 0,
       bugs_found: 0,
       case_count: report?.summary.case_count ?? 10,
@@ -137,16 +164,16 @@ export function loadReportLeaderboardRows(): LeaderboardRow[] {
         (row.latency_per_case_ms ?? 0) * (report?.summary.case_count ?? 10),
       history_count: 1,
       completed_at: report?.generated_at ?? "",
-      // The rate is over execution-backed cases, so the count it implies must
-      // use that same denominator rather than the pack's total case count.
-      deterministic_passes: Math.round(
-        (row.deterministic_pass_rate ?? 0) *
-          (row.validated_eligible_case_count ?? report?.summary.case_count ?? 10),
-      ),
-      validated_eligible_case_count:
-        row.validated_eligible_case_count ?? report?.summary.case_count ?? null,
+      deterministic_passes:
+        row.validated_eligible_case_count == null
+          ? null
+          : Math.round(
+              (row.deterministic_pass_rate ?? 0) *
+                row.validated_eligible_case_count,
+            ),
+      validated_eligible_case_count: row.validated_eligible_case_count ?? null,
       deterministic_metrics:
-        row.detection_f_beta == null || row.validated_f_beta == null
+        row.detection_f_beta == null || row.validated_case_rate == null
           ? null
           : {
               detection_precision: row.detection_precision!,
@@ -155,12 +182,16 @@ export function loadReportLeaderboardRows(): LeaderboardRow[] {
               detection_f_beta: row.detection_f_beta,
               validated_precision: row.validated_precision!,
               validated_recall: row.validated_recall!,
-              validated_f1: row.validated_f_beta,
-              validated_f_beta: row.validated_f_beta,
+              validated_f1: row.validated_f_beta ?? row.validated_case_rate,
+              validated_f_beta: row.validated_f_beta ?? row.validated_case_rate,
               beta: 1,
-              deterministic_pass_rate: row.deterministic_pass_rate ?? 0,
-              validated_case_rate:
-                row.validated_case_rate ?? row.deterministic_pass_rate ?? 0,
+              deterministic_pass_rate: row.deterministic_pass_rate,
+              validated_case_rate: row.validated_case_rate,
+              validated_case_rate_ci_low: null,
+              validated_case_rate_ci_high: null,
+              validated_eligible_case_count:
+                row.validated_eligible_case_count ?? null,
+              non_execution_backed_case_count: null,
               complete_repair_rate: row.complete_repair_rate ?? 0,
               bug_completeness_rate: row.bug_completeness_rate ?? 0,
               supported_claim_rate: row.supported_claim_rate,

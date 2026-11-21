@@ -1,0 +1,618 @@
+/* Run page: identity, the stage-by-case block, the evidence ledger, then the tables.
+ * Sections are separated by one hairline and a plain heading. Lists and tables open
+ * on a black rule. Every rule is scoped under .root so it outranks the shell's
+ * element styles without !important. */
+
+.root {
+  min-width: 0;
+}
+
+.root .link {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root .link:hover {
+  text-decoration-color: currentColor;
+}
+.root .mono {
+  color: var(--fg);
+  font: 400 0.875rem/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Header ------------------------------------------------------------------ */
+
+.root .head {
+  align-items: end;
+  border-bottom: 1px solid var(--line);
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 0 0 clamp(28px, 4vw, 44px);
+  padding: 0 0 clamp(22px, 3vw, 32px);
+  row-gap: 16px;
+}
+.root .crumb {
+  color: var(--fg-muted);
+  font: 500 var(--text-label) / 1.4 var(--font-mono);
+  grid-column: 1 / -1;
+  letter-spacing: 0.02em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.root .crumb .link {
+  color: var(--fg-muted);
+}
+/* The title is an identifier (the reviewer spec), set like the case id on the trace page. */
+.root .title {
+  font-family: var(--font-mono);
+  font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
+  font-weight: 500;
+  letter-spacing: -0.03em !important;
+  line-height: 1.02;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.root .trust {
+  align-items: center;
+  display: inline-flex;
+  font: 500 0.875rem/1.2 var(--font-mono);
+  gap: 10px;
+  margin-bottom: 0.55em;
+  white-space: nowrap;
+}
+.root .meta {
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.8125rem/1.6 var(--font-mono);
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.root .meta > span:not(:last-child)::after {
+  color: var(--fg-faint);
+  content: "·";
+  margin: 0 0.7em;
+}
+
+/* ---- Result ------------------------------------------------------------------ */
+
+/* Two renders of the block: with the localized count from 600px, without it below.
+   The kit's hero count column is 120px, short of "10 · 10 localized" in its own
+   face, so the wide render widens that one variable. */
+.root .heroWide > div {
+  --count: 140px;
+}
+/* The block keeps its own width and the repaired count with its interval sits
+   beside it, level with the Repaired row. */
+@media (min-width: 1100px) {
+  .root .figure {
+    align-items: end;
+    column-gap: clamp(32px, 4.5vw, 80px);
+    display: grid;
+    grid-template-columns: max-content minmax(300px, 1fr);
+  }
+  .root .figure .outcome {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 0;
+    row-gap: 10px;
+  }
+}
+.root .heroNarrow,
+.root .narrowOnly {
+  display: none;
+}
+
+.root .outcome {
+  align-items: start;
+  column-gap: 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-top: 28px;
+}
+.root .result {
+  color: var(--fg);
+  font: 500 0.9375rem/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  padding-top: 6px;
+  white-space: nowrap;
+}
+.root .caption {
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin: 16px 0 0;
+}
+.root .legend {
+  margin-top: 22px;
+}
+
+/* The tap target on phones, where the block's column numbers are too small to hit. */
+.root .caseList {
+  border-top: 1px solid var(--fg);
+  display: none;
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+}
+.root .caseItem {
+  align-items: center;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg);
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr) 12px;
+  min-height: 48px;
+  padding: 8px 0;
+  text-decoration: none;
+}
+.root .caseNumber {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.2 var(--font-mono);
+}
+.root .caseId {
+  font: 400 0.8125rem/1.35 var(--font-mono);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+/* A run in which no case completed: a statement and the first error, no figure. */
+.root .stopped {
+  display: grid;
+  gap: 14px;
+}
+.root .stoppedLine {
+  color: var(--fg);
+  font-size: var(--text-h3);
+  font-weight: 500;
+  letter-spacing: var(--track-tight);
+  line-height: 1.15;
+  margin: 0;
+}
+.root .stoppedError {
+  color: var(--fg-muted);
+  display: grid;
+  font-size: 0.8125rem;
+  gap: 4px;
+  line-height: 1.4;
+  margin: 0;
+}
+
+/* ---- Sections ---------------------------------------------------------------- */
+
+.root .section {
+  border-top: 1px solid var(--line);
+  margin-top: clamp(40px, 5vw, 64px);
+  min-width: 0;
+  padding-top: 22px;
+}
+.root .sectionTitle {
+  font-size: var(--text-section);
+  font-weight: 500;
+  line-height: 1.2;
+  margin: 0;
+}
+.root .pair {
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.root .none {
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin: 16px 0 0;
+}
+/* An empty list still opens on the rule its neighbor does. */
+.root .noneRow {
+  border-bottom: 1px solid var(--line-soft);
+  border-top: 1px solid var(--fg);
+  line-height: 1.4;
+  margin-top: 18px;
+  padding: 9px 0;
+}
+
+/* ---- Evidence ledger --------------------------------------------------------- */
+
+.root .evidenceHead {
+  align-items: baseline;
+  column-gap: var(--gutter);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 10px 0 28px;
+  row-gap: 12px;
+}
+.root .statement {
+  color: var(--fg);
+  font-size: 1.0625rem;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  margin: 0;
+}
+.root .key {
+  align-items: center;
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  gap: 8px 20px;
+  line-height: 1.3;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.root .key li {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+.root .note {
+  color: var(--fg-body);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  margin: -12px 0 28px;
+  max-width: 78ch;
+}
+.root .ledger {
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 32px;
+}
+.root .group {
+  min-width: 0;
+}
+.root .groupTitle {
+  border-bottom: 1px solid var(--fg);
+  color: var(--fg);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: -0.005em !important;
+  line-height: 1.3;
+  margin: 0 0 8px;
+  padding: 0 0 10px;
+}
+.root .lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.root .line {
+  align-items: baseline;
+  column-gap: 10px;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  padding: 5px 0;
+}
+/* The mark sits on the text baseline like a glyph; one pixel down centers it on the capitals. */
+.root .line > i {
+  transform: translateY(1px);
+}
+.root .lineText {
+  column-gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.root .lineName {
+  color: var(--fg);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.root .lineValue {
+  color: var(--fg-muted);
+  font: 400 0.8125rem/1.55 var(--font-mono);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.root .hash {
+  white-space: nowrap;
+}
+
+/* ---- Metrics ----------------------------------------------------------------- */
+
+.root .metrics {
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 18px;
+}
+.root .metricList {
+  border-top: 1px solid var(--fg);
+  margin: 0;
+}
+.root .metric {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 9px 0;
+}
+.root .metric dt {
+  color: var(--fg);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.root .metric dd {
+  color: var(--fg);
+  font: 500 0.875rem/1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+.root .metric dd[data-empty] {
+  color: var(--fg-muted);
+  font-weight: 400;
+}
+.root .basis {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.4 var(--font-mono);
+  margin-left: 10px;
+  white-space: nowrap;
+}
+
+/* ---- Tables ------------------------------------------------------------------ */
+
+/* Positioned so the visually hidden cell text scrolls with the table instead of
+   widening the page. */
+.root .tableScroll {
+  margin-top: 18px;
+  overflow-x: auto;
+  position: relative;
+  scrollbar-width: thin;
+}
+.root .table {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  width: 100%;
+}
+.root .table thead th {
+  border-bottom: 1px solid var(--fg);
+  color: var(--fg-muted);
+  font: 500 var(--text-label) / 1.2 var(--font-mono);
+  letter-spacing: 0.02em;
+  padding: 0 20px 10px 0;
+  text-align: left;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.root .table tbody td,
+.root .table tbody th {
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg-body);
+  font-weight: 400;
+  line-height: 1.4;
+  padding: 10px 20px 10px 0;
+  text-align: left;
+  vertical-align: baseline;
+}
+.root .table tr > :last-child {
+  padding-right: 0;
+}
+.root .table .numeric {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.root .table .code {
+  color: var(--fg-muted);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+/* The reasons table reads without its header row, which stays for screen readers,
+   so it opens on the same rule and row height as the metrics beside it. */
+.root .reasons {
+  border-top: 1px solid var(--fg);
+  margin-top: 18px;
+}
+.root .reasons tbody td {
+  padding-block: 9px;
+}
+.root .reasons .reasonName {
+  color: var(--fg);
+}
+.root .reasons .numeric {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.root .cases tbody .numeric {
+  color: var(--fg-muted);
+  font-size: 0.75rem;
+  padding-right: 14px;
+  width: 1%;
+}
+.root .cases .caseCell {
+  white-space: nowrap;
+}
+/* Chrome breaks at <wbr> even inside nowrap text; ids only wrap once the table stacks. */
+@media (min-width: 1280px) {
+  .root .cases wbr {
+    display: none;
+  }
+}
+.root .caseLink {
+  font: 400 0.8125rem/1.4 var(--font-mono);
+}
+.root .caseFacts {
+  color: var(--fg-muted);
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+/* Equal stage columns, so the marks fall on a regular grid. */
+.root .cases .stageCell {
+  width: 92px;
+}
+.root .stageWord {
+  display: none;
+}
+.root .cases .outcomeCell {
+  color: var(--fg);
+  white-space: nowrap;
+}
+.root .cases .outcomeCell > i {
+  margin-right: 8px;
+}
+.root .reasonCode {
+  white-space: nowrap;
+}
+.root .faint {
+  color: var(--fg-faint);
+}
+
+/* ---- Narrower screens -------------------------------------------------------- */
+
+/* Below 1280px the cases table no longer fits beside its ids, so each row stacks
+   into the id, its stages on one line, the outcome and the reasons. The header
+   row is hidden, so every stage prints its name. */
+@media (max-width: 1279px) {
+  .root .tableScroll {
+    overflow-x: visible;
+  }
+  .root .cases,
+  .root .cases tbody {
+    display: block;
+  }
+  .root .cases thead {
+    border: 0;
+    clip: rect(0 0 0 0);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+  .root .cases tbody {
+    border-top: 1px solid var(--fg);
+  }
+  .root .cases tbody tr {
+    border-bottom: 1px solid var(--line-soft);
+    column-gap: 12px;
+    display: grid;
+    grid-template-columns: 2ch repeat(6, minmax(0, 128px));
+    padding: 12px 0 14px;
+  }
+  .root .cases tbody td,
+  .root .cases tbody th {
+    border: 0;
+    display: block;
+    padding: 0;
+    width: auto;
+  }
+  .root .cases tbody .numeric {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+    line-height: 1.5;
+    text-align: left;
+  }
+  .root .cases .caseCell {
+    grid-column: 2 / -1;
+    overflow-wrap: anywhere;
+    padding-bottom: 10px;
+    white-space: normal;
+  }
+  .root .cases tbody .stageCell {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    padding-bottom: 6px;
+  }
+  .root .stageWord {
+    color: var(--fg-body);
+    display: inline;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+  .root .cases .outcomeCell,
+  .root .cases tbody .code {
+    grid-column: 2 / -1;
+    padding-top: 4px;
+  }
+}
+@media (max-width: 719px) {
+  .root .cases tbody tr {
+    grid-template-columns: 2ch repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1099px) {
+  .root .ledger {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .root .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 599px) {
+  .root .head {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
+  .root .trust {
+    justify-self: start;
+    margin-bottom: 0;
+  }
+  .root .outcome {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
+  .root .result {
+    padding-top: 0;
+  }
+  .root .heroWide {
+    display: none;
+  }
+  .root .heroNarrow,
+  .root .narrowOnly,
+  .root .caseList {
+    display: block;
+  }
+  .root .ledger,
+  .root .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root .metrics .metricList + .metricList {
+    border-top: 0;
+  }
+
+  /* Reasons: the name and count on one line, the code under it. */
+  .root .reasons,
+  .root .reasons tbody {
+    display: block;
+  }
+  .root .reasons tbody tr {
+    border-bottom: 1px solid var(--line-soft);
+    column-gap: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 10px 0;
+  }
+  .root .reasons tbody td {
+    border: 0;
+    padding: 0;
+  }
+  .root .reasons tbody .code {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* On a phone the short case list under the figure is the way into each case; the
+   full table of stages per case would repeat it at five times the length. */
+@media (max-width: 599px) {
+  .root section[aria-labelledby="cases-title"] {
+    display: none;
+  }
+}

@@ -2,6 +2,9 @@ import { CodeBlock } from "../../../components/CodeBlock";
 import { DocsLayout } from "../../../components/DocsLayout";
 import { PageHeader } from "../../../components/PageHeader";
 
+
+export const metadata = { title: "Adding cases" };
+
 const structure = `benchmark_sets/v1/new_case/
   case.yaml
   before/
@@ -12,9 +15,8 @@ const structure = `benchmark_sets/v1/new_case/
 export default function AddingCasesPage() {
   return (
     <>
-      <PageHeader eyebrow="Docs" title="Adding Cases" description="Extend the benchmark with a reproducible seeded defect." />
+      <PageHeader eyebrow="Docs" title="Adding cases" description="Extend the benchmark with a reproducible seeded defect." />
       <DocsLayout>
-        <h1>Add a benchmark case</h1>
         <ol>
           <li>Create minimal working <code>before/</code> code and buggy <code>after/</code> code.</li>
           <li>Generate a valid unified <code>pr.diff</code> that exposes the introduced defect.</li>

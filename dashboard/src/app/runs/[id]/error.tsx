@@ -6,7 +6,7 @@ export default function Error({ error, reset }: { error: Error; reset: () => voi
   return (
     <ErrorState
       title="Unable to load this run"
-      message={`${error.message}. The dashboard reads runs from the API; start it with \`arena serve\` and retry.`}
+      message={`${error.message}. Runs come from the API. Start it with arena serve, then try again.`}
       action={reset}
     />
   );

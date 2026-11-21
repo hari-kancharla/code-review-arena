@@ -1,0 +1,42 @@
+.head {
+  display: grid;
+  gap: clamp(18px, 2.2vw, 28px);
+  justify-items: start;
+}
+.row {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  row-gap: var(--s-5);
+  width: 100%;
+}
+.title {
+  margin: 0;
+}
+.title :global(.ui-dim) {
+  font-weight: 400;
+}
+.lead {
+  justify-self: start;
+  margin: 0;
+  max-width: 44ch;
+  padding-top: 0.35em;
+}
+.lead p {
+  margin: 0;
+}
+.head[data-stacked] .row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.head[data-stacked] .lead {
+  justify-self: start;
+}
+@media (max-width: 1023px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lead {
+    justify-self: start;
+  }
+}

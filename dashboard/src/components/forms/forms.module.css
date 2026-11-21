@@ -1,0 +1,505 @@
+/* Sections, fields and command frames shared by /verify, /experiments and /gate.
+ * Sections are separated by one hairline and a plain heading. Lists open on a black
+ * rule. Every rule is scoped under .root so it outranks the shell's element styles
+ * without !important. */
+
+.root {
+  min-width: 0;
+}
+
+.root .link {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root .link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* A link that stands on its own line takes a tap 44px tall on a phone. */
+.root .tap {
+  position: relative;
+}
+
+/* ---- Sections ---------------------------------------------------------------- */
+
+.root .section {
+  border-top: 1px solid var(--line);
+  margin-top: clamp(40px, 5vw, 64px);
+  min-width: 0;
+  padding-top: 22px;
+}
+/* The first section sits under the page header's own hairline. */
+.root .section[data-first] {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+.root .sectionHead {
+  align-items: baseline;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  margin: 0 0 20px;
+  row-gap: 8px;
+}
+.root .sectionTitle {
+  font-size: var(--text-section);
+  font-weight: 500;
+  line-height: 1.2;
+  margin: 0;
+}
+.root .sectionNote {
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 68ch;
+}
+/* Totals in words above a list. */
+.root .summary {
+  color: var(--fg-body);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  margin: 0;
+}
+.root .legend {
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.75rem/1.4 var(--font-mono);
+  gap: 6px 22px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.root .legend li {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+.root .plain {
+  color: var(--fg-body);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  margin: 0;
+  max-width: 68ch;
+}
+
+/* A heading and its note on the left, the content on the right. */
+.root .split {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  row-gap: 20px;
+}
+.root .splitHead {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.root .splitBody {
+  display: grid;
+  gap: 20px;
+  max-width: 640px;
+  min-width: 0;
+}
+
+/* ---- Fields: the label above, one hairline box below ------------------------- */
+
+.root .field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.root .label {
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  letter-spacing: 0.01em;
+}
+.root .field .input.input {
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--fg);
+  font: 400 0.8125rem/1.4 var(--font-mono);
+  min-height: 36px;
+  padding: 0 12px;
+  transition: border-color var(--dur-fast) ease;
+  width: 100%;
+}
+.root .field .input.input[data-face="sans"] {
+  font: 400 0.9375rem/1.4 var(--font-sans);
+}
+.root .field textarea.input.input {
+  line-height: 1.55;
+  min-height: 84px;
+  padding: 9px 12px;
+  resize: vertical;
+}
+.root .field .input.input::placeholder {
+  color: var(--fg-faint);
+  opacity: 1;
+}
+.root .field .input.input:hover {
+  border-color: var(--fg);
+}
+/* Focus as the shell draws it on every field: an ink outline. */
+.root .field .input.input:focus-visible {
+  border-color: var(--fg);
+  box-shadow: none;
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.root .hint {
+  color: var(--fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 62ch;
+}
+.root .hint .link {
+  color: var(--fg-body);
+}
+.root .hint[data-face="mono"] {
+  font: 400 0.75rem/1.5 var(--font-mono);
+}
+/* A flag or identifier inside a sentence: mono, no box, never broken. */
+.root .flag {
+  background: none;
+  border: 0;
+  color: var(--fg-body);
+  font: 400 0.75rem/1 var(--font-mono);
+  padding: 0;
+  white-space: nowrap;
+}
+/* A field that has nothing to choose from yet: a lighter box, no control. */
+.root .static {
+  align-items: center;
+  border: 1px solid var(--line);
+  color: var(--fg-muted);
+  display: flex;
+  font: 400 0.8125rem/1.4 var(--font-mono);
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+/* The house picker, laid out as a form field: as wide as its column, the choice on
+   the left and the chevron on the right. Long choices wrap in the list instead of
+   scrolling it sideways. */
+.root .pick {
+  min-width: 0;
+}
+/* The picker's own column may shrink, so a long choice is cut short, not pushed off the page. */
+.root .pick > div {
+  grid-template-columns: minmax(0, 1fr);
+}
+.root .pick button[aria-haspopup="listbox"] {
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+}
+.root .pick button[aria-haspopup="listbox"] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.root .pick [role="listbox"] > li {
+  white-space: normal;
+}
+/* The type-ahead box keeps the picker's own focus: its rule turns ink, with no
+   second box inside the panel. */
+.root .pick input:focus-visible {
+  outline: none;
+}
+.root .pick [role="option"] > span:first-child {
+  overflow-wrap: anywhere;
+}
+
+/* A square that fills when it is on. */
+.root .check {
+  align-items: center;
+  color: var(--fg);
+  cursor: pointer;
+  display: inline-flex;
+  font: 400 0.9375rem/1.35 var(--font-sans);
+  gap: 12px;
+  justify-self: start;
+  letter-spacing: 0;
+  min-height: 36px;
+}
+.root .check .box.box {
+  appearance: none;
+  background: var(--paper) content-box;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  cursor: pointer;
+  flex: none;
+  height: 18px;
+  margin: 0;
+  padding: 3px;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  width: 18px;
+}
+.root .check:hover .box.box {
+  border-color: var(--fg);
+}
+.root .check .box.box:checked {
+  background-color: var(--fg);
+  border-color: var(--fg);
+}
+.root .check .box.box:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}
+
+/* ---- Buttons ----------------------------------------------------------------- */
+
+/* The one purple control on the page. Until it can act it is an outline. */
+.root .primary {
+  align-items: center;
+  background: var(--accent-fill);
+  border: 1px solid var(--accent-fill);
+  border-radius: 0;
+  color: var(--on-accent);
+  cursor: pointer;
+  display: inline-flex;
+  font: 500 0.875rem/1 var(--font-sans);
+  height: 40px;
+  justify-content: center;
+  justify-self: start;
+  letter-spacing: -0.005em;
+  padding: 0 18px;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+  white-space: nowrap;
+  width: auto;
+}
+.root .primary:hover {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+}
+.root .primary:disabled {
+  background: none;
+  border-color: var(--line-strong);
+  color: var(--fg-muted);
+  cursor: not-allowed;
+}
+.root .more {
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  color: var(--fg);
+  cursor: pointer;
+  font: 400 0.8125rem/1 var(--font-mono);
+  min-height: 36px;
+  padding: 0 14px;
+  transition: border-color var(--dur-fast) ease;
+}
+.root .more:hover {
+  border-color: var(--fg);
+}
+.root .moreRow {
+  align-items: center;
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.75rem/1 var(--font-mono);
+  gap: 8px 16px;
+  margin: 14px 0 0;
+}
+
+/* ---- Notices: a mark and a sentence ------------------------------------------ */
+
+.root .notice {
+  align-items: baseline;
+  color: var(--fg-body);
+  column-gap: 10px;
+  display: grid;
+  font-size: 0.875rem;
+  grid-template-columns: 12px minmax(0, 1fr);
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.root .notice > i {
+  transform: translateY(1px);
+}
+.root .notice[data-tone="error"] {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+/* ---- Commands ---------------------------------------------------------------- */
+
+/* The dark frame: a label, one copy button, the command. */
+.root .frame {
+  background: var(--black);
+  color: var(--chalk);
+  margin: 0;
+  min-width: 0;
+}
+.root .frame figcaption {
+  align-items: center;
+  border-bottom: 1px solid var(--ink-800);
+  color: var(--ink-400);
+  display: flex;
+  font: 500 0.75rem/1.2 var(--font-mono);
+  gap: 12px;
+  justify-content: space-between;
+  letter-spacing: 0.02em;
+  padding: 8px 8px 8px 16px;
+}
+.root .frame pre {
+  background: none;
+  border: 0;
+  color: var(--chalk);
+  font: 400 0.8125rem/1.7 var(--font-mono);
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: 14px 16px 16px;
+  white-space: pre-wrap;
+}
+/* A wrapped line continues under the command, not under its prompt. */
+.root .frame .cmdLine {
+  display: block;
+  padding-left: 2ch;
+  text-indent: -2ch;
+}
+.root .frame .prompt {
+  color: var(--ink-400);
+  user-select: none;
+}
+/* One flag or one path segment: never broken at its hyphens. */
+.root .token {
+  white-space: nowrap;
+}
+
+/* The same on paper, for a command inside a list line. */
+.root .cmd {
+  align-items: start;
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+.root .cmd code {
+  background: none;
+  border: 0;
+  color: var(--fg);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+  padding: 3px 0;
+}
+.root .cmd .prompt {
+  color: var(--fg-faint);
+  user-select: none;
+}
+
+.root .copy {
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  color: var(--fg-body);
+  cursor: pointer;
+  flex: none;
+  font: 500 0.75rem/1 var(--font-mono);
+  letter-spacing: 0.01em;
+  min-height: 28px;
+  min-width: 62px;
+  padding: 0 8px;
+  transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.root .frame .copy {
+  border-color: var(--ink-700);
+  color: var(--ink-300);
+}
+.root .copy:hover,
+.root .frame .copy:hover {
+  border-color: var(--fg);
+  color: var(--fg);
+}
+/* Confirmed by inverting the button, not by a color. */
+.root .copy[data-copied],
+.root .frame .copy[data-copied] {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+}
+
+/* ---- Narrower screens -------------------------------------------------------- */
+
+@media (max-width: 919px) {
+  .root .sectionHead,
+  .root .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root .splitBody {
+    max-width: none;
+  }
+}
+@media (max-width: 767px) {
+  /* 16px text keeps phones from zooming the page when a field takes focus. */
+  .root .field .input.input,
+  .root .field .input.input[data-face="sans"] {
+    font-size: 1rem;
+    min-height: 44px;
+  }
+  .root .static {
+    font-size: 1rem;
+    min-height: 44px;
+  }
+  /* The picker matches the fields beside it; a long choice takes a second line. */
+  .root .pick button[aria-haspopup="listbox"] {
+    font-size: 1rem;
+    line-height: 1.3;
+    padding-block: 10px;
+    text-align: left;
+    white-space: normal;
+  }
+  .root .pick button[aria-haspopup="listbox"] > span {
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  .root .pick button[aria-haspopup="listbox"] > svg {
+    flex: none;
+  }
+  .root .check {
+    min-height: 44px;
+  }
+  .root .primary {
+    height: 44px;
+  }
+  .root .more {
+    min-height: 44px;
+  }
+  /* The box stays small; the area that takes a tap is 44px tall. */
+  .root .copy {
+    position: relative;
+  }
+  .root .copy::after {
+    content: "";
+    inset: -8px -6px;
+    position: absolute;
+  }
+  .root .tap::after {
+    content: "";
+    inset: -12px 0;
+    position: absolute;
+  }
+  .root .cmd code {
+    font-size: 0.75rem;
+  }
+  .root .frame pre {
+    font-size: 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root .primary,
+  .root .copy,
+  .root .more {
+    transition: none;
+  }
+}

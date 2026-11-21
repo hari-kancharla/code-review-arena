@@ -1,17 +1,24 @@
 import { DocsLayout } from "../../../components/DocsLayout";
 import { PageHeader } from "../../../components/PageHeader";
 
+
+export const metadata = { title: "Patch validation" };
+
 const pipeline = ["reviewer JSON", "suggested_patch", "temporary workspace", "git apply", "tests", "validators", "deterministic outcome"];
 
 export default function PatchValidationPage() {
   return (
     <>
-      <PageHeader eyebrow="Docs" title="Patch Validation" description="How a proposed repair becomes deterministic evidence." />
+      <PageHeader eyebrow="Docs" title="Patch validation" description="What Arena does with a reviewer's patch, from the JSON response to the result." />
       <DocsLayout>
-        <h1>Patch validation pipeline</h1>
-        <div className="pipeline docs-pipeline">
-          {pipeline.map((stage, index) => <div className="pipeline-node" key={stage}><span>{stage}</span>{index < pipeline.length - 1 && <b>-&gt;</b>}</div>)}
-        </div>
+        <ol aria-label="Patch validation steps" className="docs-steps">
+          {pipeline.map((stage, index) => (
+            <li key={stage}>
+              <span>{String(index + 1).padStart(2, "0")}</span>
+              {stage}
+            </li>
+          ))}
+        </ol>
         <h2>Workspace isolation</h2>
         <p>The buggy <code>after/</code> snapshot is copied beneath the run workspace. Patches and tests execute against that copy; benchmark fixtures are never edited.</p>
         <h2>Applying a patch</h2>

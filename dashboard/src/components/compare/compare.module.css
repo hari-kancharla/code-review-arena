@@ -1,0 +1,766 @@
+/* Compare page: two runs side by side, case by case.
+ * Marks, the interval rule and the pickers come from the viz kit; this sheet lays
+ * them out. Hairlines and type only: no boxes, no fills, square corners. */
+
+.root {
+  /* Holds the page open while a new pair loads, so the footer does not jump up. */
+  min-height: 60vh;
+  min-width: 0;
+  /* Contains the visually hidden row sentences, which are absolutely positioned. */
+  position: relative;
+}
+
+/* ---- Run pickers ------------------------------------------------------------- */
+
+.pick {
+  align-items: end;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 12px 18px;
+  padding-bottom: 20px;
+}
+.slot {
+  max-width: 100%;
+  min-width: 0;
+}
+.arrow {
+  color: var(--fg-muted);
+  flex: none;
+  font: 400 1rem/36px var(--font-mono);
+}
+/* The kit's picker sizes to its label. These keep a long run label inside the page. */
+.slot button[aria-haspopup] {
+  max-width: 100%;
+}
+.slot [role="listbox"] {
+  max-width: calc(100vw - var(--margin) * 2);
+}
+.lone {
+  color: var(--fg);
+  display: grid;
+  font: 400 0.8125rem/36px var(--font-mono);
+  gap: 8px;
+  margin: 0;
+}
+.lone span {
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  letter-spacing: 0.01em;
+}
+
+.root .message {
+  border-left: 1px solid var(--line-strong);
+  color: var(--fg-muted);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  margin: 20px 0 0;
+  padding-left: 12px;
+}
+.root .message[data-kind="error"] {
+  border-left: 2px solid var(--fg);
+  color: var(--fg);
+}
+.empty {
+  border-block: 1px solid var(--line);
+  padding: 28px 0;
+}
+.root .empty p {
+  color: var(--fg-muted);
+  margin: 8px 0 0;
+}
+
+/* ---- Comparability: one line, then the facts behind it ----------------------- */
+
+.status {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  margin-top: 24px;
+  row-gap: 12px;
+}
+.root .verdict {
+  align-items: baseline;
+  color: var(--fg);
+  display: flex;
+  font: 500 1.0625rem/1.4 var(--font-sans);
+  gap: 10px;
+  letter-spacing: -0.012em;
+  margin: 0;
+}
+.reasons {
+  color: var(--fg-body);
+  column-gap: var(--gutter);
+  columns: 2;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.reasons li {
+  break-inside: avoid;
+  padding: 0 0 6px 16px;
+  position: relative;
+}
+.reasons li::before {
+  background: var(--ink-450);
+  content: "";
+  height: 1px;
+  left: 0;
+  position: absolute;
+  top: 0.72em;
+  width: 8px;
+}
+
+/* ---- Sections ---------------------------------------------------------------- */
+
+.section {
+  margin-top: clamp(40px, 5vw, 64px);
+}
+.head {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 32px;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.root .title {
+  font-size: var(--text-section);
+  font-weight: 500;
+  line-height: 1.2;
+  margin: 0;
+}
+.section > .title {
+  margin-bottom: 14px;
+}
+.keys {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.extraKeys {
+  align-items: center;
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  gap: 8px 20px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.extraKeys li {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+.keyUnderline {
+  border-bottom: 2px solid var(--fg);
+  box-sizing: border-box;
+  display: block;
+  height: 12px;
+  width: 12px;
+}
+.root .tally {
+  color: var(--fg-muted);
+  font: 400 0.8125rem/1.4 var(--font-mono);
+  margin: 0;
+}
+.root .note {
+  border-top: 1px solid var(--fg);
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  margin: 0;
+  padding-top: 14px;
+}
+
+/* ---- One row per run: identity, a mark per case, the repaired count ---------- */
+
+.sides {
+  border-top: 1px solid var(--fg);
+}
+.side {
+  align-items: start;
+  border-bottom: 1px solid var(--line);
+  column-gap: clamp(20px, 2.6vw, 40px);
+  display: grid;
+  grid-template-columns: 76px minmax(200px, 290px) minmax(230px, 320px) minmax(220px, 1fr);
+  padding: 18px 0 16px;
+}
+.root .role {
+  color: var(--fg-muted);
+  font: 500 0.75rem/20px var(--font-mono);
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+.identity {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.root .name {
+  color: var(--fg);
+  font: 500 0.9375rem/20px var(--font-mono);
+  letter-spacing: -0.01em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.root .name a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root .name a:hover {
+  text-decoration-color: currentColor;
+}
+.root .meta,
+.root .trust,
+.root .trust summary {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.4 var(--font-mono);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* The reasons open in place, marked with a plus like the reviewer rows elsewhere. */
+.root .trust summary {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  list-style: none;
+}
+.root .trust summary::-webkit-details-marker {
+  display: none;
+}
+.root .trust summary::after {
+  content: "+";
+  margin-left: 8px;
+}
+.root .trust[open] summary::after {
+  content: "–";
+}
+.trust i {
+  height: 9px;
+  margin-right: 6px;
+  vertical-align: 0;
+  width: 9px;
+}
+.root .trust ul,
+.root .trust > p {
+  color: var(--fg-body);
+  font: 400 0.8125rem/1.45 var(--font-sans);
+  margin: 6px 0 4px;
+  padding-left: 1.1em;
+}
+.root .trust > p {
+  padding-left: 0;
+}
+.outcome {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-height: 20px;
+  min-width: 0;
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.count {
+  color: var(--fg);
+  font: 500 0.875rem/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.interval {
+  color: var(--fg-muted);
+  font: 400 0.8125rem/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.rule {
+  min-width: 0;
+  padding-top: 2px;
+}
+.root .absent {
+  color: var(--fg-muted);
+  font-size: 0.8125rem;
+  grid-column: 3 / -1;
+  line-height: 20px;
+  margin: 0;
+}
+
+/* ---- Case rows: two rails of six marks --------------------------------------- */
+
+.figure {
+  --stage: 62px;
+  --stage-last: 52px;
+  --grid: 28px minmax(0, 1fr) calc(var(--stage) * 5 + var(--stage-last)) calc(var(--stage) * 5 + var(--stage-last))
+    minmax(160px, 180px);
+  border-top: 1px solid var(--fg);
+}
+.cols,
+.case,
+.foldRow {
+  column-gap: 20px;
+  display: grid;
+  grid-template-columns: var(--grid);
+}
+.cols {
+  align-items: end;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  letter-spacing: 0.01em;
+  padding: 12px 0 10px;
+}
+.colCase {
+  grid-column: 1 / span 2;
+}
+.stages {
+  color: var(--fg-muted);
+  display: grid;
+  font: 400 0.75rem/1.2 var(--font-sans);
+  grid-template-columns: repeat(5, var(--stage)) var(--stage-last);
+  letter-spacing: 0;
+  margin-top: 8px;
+}
+.root .order {
+  color: var(--fg-muted);
+  display: none;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  margin: 0;
+  padding: 12px 0;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.case {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  min-height: 48px;
+  padding: 8px 0;
+  transition: background-color var(--dur-fast) ease;
+}
+.case:hover {
+  background: var(--fill-panel);
+}
+.num {
+  color: var(--fg-faint);
+  font: 400 0.75rem/1.35 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.root .caseId {
+  color: var(--fg);
+  font: 500 0.75rem/1.35 var(--font-mono);
+  justify-self: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root .caseId:hover {
+  text-decoration-color: currentColor;
+}
+.railCell {
+  align-items: center;
+  display: flex;
+  min-width: 0;
+}
+.railLabel {
+  color: var(--fg-muted);
+  display: none;
+  flex: none;
+  font: 400 0.75rem/1 var(--font-mono);
+  width: 44px;
+}
+.rail {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(5, var(--stage)) 12px;
+  min-width: 0;
+}
+.stop {
+  align-items: center;
+  display: flex;
+  height: 24px;
+  position: relative;
+}
+/* The line to the next mark. It stops short of both, so a hollow mark stays hollow. */
+.stop:not(:last-child)::after {
+  background: var(--line);
+  content: "";
+  height: 1px;
+  left: 18px;
+  position: absolute;
+  right: 6px;
+  top: calc(50% - 0.5px);
+}
+.rail[data-absent] .stop::after {
+  content: none;
+}
+/* This stage differs from the baseline. */
+.stop[data-diff]::before {
+  background: var(--fg);
+  bottom: 0;
+  content: "";
+  height: 2px;
+  left: 0;
+  position: absolute;
+  width: 12px;
+}
+.change {
+  align-items: center;
+  color: var(--fg-body);
+  display: flex;
+  font-size: 0.8125rem;
+  gap: 2px 10px;
+  line-height: 1.35;
+  min-width: 0;
+}
+/* The verdict slot: outcome mark to outcome mark, or a dash when there is no verdict.
+   A fixed width keeps the stage names that follow in one column. */
+.shift {
+  align-items: center;
+  color: var(--fg-muted);
+  display: inline-flex;
+  flex: none;
+  font: 400 0.75rem/1 var(--font-mono);
+  gap: 6px;
+  width: 46px;
+}
+
+.fold > summary {
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+  cursor: pointer;
+  font: 500 0.8125rem/1.2 var(--font-sans);
+  list-style: none;
+  transition: background-color var(--dur-fast) ease;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary:hover {
+  background: var(--fill-panel);
+}
+.foldRow {
+  align-items: center;
+  grid-template-columns: 28px minmax(0, 1fr) 20px;
+  min-height: 48px;
+}
+.foldRow svg {
+  color: var(--fg-muted);
+  justify-self: end;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.fold[open] .foldRow svg {
+  transform: rotate(180deg);
+}
+
+/* ---- Tables: the per-case record and the metrics ----------------------------- */
+
+.tableView {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.scroll {
+  border-top: 1px solid var(--fg);
+  overflow-x: auto;
+  /* Positioned so the visually hidden caption is clipped by this scroller. */
+  position: relative;
+  scrollbar-width: thin;
+}
+.table {
+  border-collapse: collapse;
+  color: var(--fg-body);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  min-width: 1180px;
+  width: 100%;
+}
+.table th,
+.table td {
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  padding: 12px 20px 12px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
+}
+.table thead th {
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  letter-spacing: 0.01em;
+  padding-block: 12px 10px;
+  white-space: nowrap;
+}
+.table tbody th {
+  color: var(--fg);
+}
+.root .cellId {
+  color: var(--fg);
+  font: 500 0.8125rem/1.35 var(--font-mono);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.root .cellId:hover {
+  text-decoration-color: currentColor;
+}
+.sub {
+  color: var(--fg-muted);
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+.bug {
+  color: var(--fg);
+  font-family: var(--font-mono);
+}
+.transition {
+  color: var(--fg-body);
+  font: 400 0.8125rem/1.35 var(--font-mono);
+  white-space: nowrap;
+}
+.transition[data-tone="success"],
+.transition[data-tone="danger"] {
+  color: var(--fg);
+  font-weight: 600;
+}
+.transition[data-tone="warning"] {
+  color: var(--fg-muted);
+}
+.findings {
+  color: var(--fg-muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+.findings ul {
+  color: var(--fg-body);
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.links {
+  white-space: nowrap;
+}
+.root .links a {
+  color: var(--fg);
+  display: block;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root .links a + a {
+  margin-top: 4px;
+}
+.root .links a:hover {
+  text-decoration-color: currentColor;
+}
+
+.metrics {
+  min-width: 640px;
+}
+.metrics th:not(:first-child),
+.metrics td {
+  text-align: right;
+}
+.metrics td {
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.metrics tbody th {
+  font-weight: 500;
+  width: 46%;
+}
+.metrics .sub {
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+.metrics .unmeasured {
+  color: var(--fg-muted);
+}
+
+.suppressed {
+  border-top: 1px solid var(--fg);
+  margin: 0;
+}
+.suppressed > div {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line);
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  padding: 14px 0;
+  row-gap: 4px;
+}
+.suppressed dt {
+  color: var(--fg);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.suppressed dd {
+  color: var(--fg-muted);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  margin: 0;
+  text-align: right;
+}
+
+/* ---- Narrower than the five-column figure ------------------------------------ */
+
+@media (max-width: 1279px) {
+  .cols {
+    display: none;
+  }
+  .root .order {
+    border-bottom: 1px solid var(--line);
+    display: block;
+  }
+  .figure {
+    --stage: minmax(0, 1fr);
+  }
+  .case {
+    align-items: start;
+    grid-template-areas:
+      "num id change"
+      ". base cand";
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+    padding: 14px 0 12px;
+    row-gap: 10px;
+  }
+  .case > .num {
+    grid-area: num;
+  }
+  .case > .caseId {
+    grid-area: id;
+  }
+  .case > .railCell {
+    grid-area: base;
+    max-width: 400px;
+  }
+  .case > .railCell + .railCell {
+    grid-area: cand;
+  }
+  .case > .change {
+    grid-area: change;
+  }
+  .railLabel {
+    display: block;
+  }
+}
+
+@media (max-width: 1099px) {
+  .pick {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .arrow {
+    align-self: flex-start;
+    line-height: 1;
+    padding-left: 12px;
+    transform: rotate(90deg);
+    transform-origin: 50% 50%;
+  }
+  .slot button[aria-haspopup] {
+    height: auto;
+    justify-content: space-between;
+    line-height: 1.35;
+    padding-block: 9px;
+    text-align: left;
+    white-space: normal;
+    width: 100%;
+  }
+  .slot [role="listbox"] {
+    max-width: 100%;
+  }
+  .slot [role="option"] {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 899px) {
+  .status,
+  .suppressed > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .suppressed dd {
+    text-align: left;
+  }
+  .reasons {
+    columns: 1;
+  }
+  .side {
+    grid-template-columns: 76px minmax(0, 1fr);
+    row-gap: 14px;
+  }
+  .side > :nth-child(n + 3) {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 719px) {
+  .case {
+    grid-template-areas:
+      "num id change"
+      ". base base"
+      ". cand cand";
+    grid-template-columns: 28px minmax(0, 1fr) fit-content(48%);
+    row-gap: 6px;
+  }
+  .case {
+    column-gap: 12px;
+  }
+  .case > .change {
+    justify-content: flex-end;
+    text-align: right;
+  }
+  .shift {
+    width: auto;
+  }
+  .case > .railCell {
+    max-width: none;
+  }
+}
+
+@media (max-width: 479px) {
+  .side {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+  .side > :nth-child(n + 3) {
+    grid-column: 1;
+  }
+}
+
+/* One printed scale for both rules: the baseline's is dropped when the two rows
+ * count the same number of cases and sit one above the other. */
+@media (min-width: 900px) {
+  .sides[data-shared] .side:first-child .rule [aria-hidden="true"] {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .case,
+  .fold > summary,
+  .foldRow svg {
+    transition: none;
+  }
+}

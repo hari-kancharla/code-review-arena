@@ -1,0 +1,297 @@
+.root {
+  padding-top: calc(var(--section-y) * 0.82);
+}
+
+/* Three tiles share their borders: one frame, two dividers. */
+.tiles {
+  border: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: clamp(36px, 5vw, 68px);
+}
+.tile {
+  background: var(--bg-sunk);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  transition:
+    background-color var(--dur-base) ease,
+    opacity var(--dur-slow) var(--ease-out),
+    transform var(--dur-slow) var(--ease-out);
+}
+.tile + .tile {
+  border-left: 1px solid var(--line);
+}
+.tile:hover {
+  background: var(--paper);
+}
+
+.figure {
+  border-bottom: 1px solid var(--line);
+  height: clamp(210px, 19vw, 264px);
+  overflow: hidden;
+  position: relative;
+}
+
+.text {
+  display: grid;
+  gap: 12px;
+  /* metric, title, text, link: the text row stretches so every link sits on the tile's floor */
+  grid-template-rows: auto auto 1fr auto;
+  padding: clamp(20px, 2.2vw, 30px);
+}
+.text h3 {
+  margin: 0;
+}
+.text p {
+  margin: 0;
+  max-width: 40ch;
+}
+.metric {
+  color: var(--fg-muted);
+  font: 500 var(--text-label) / 1 var(--font-mono);
+  letter-spacing: 0;
+}
+.text :global(.ui-link) {
+  margin-top: 6px;
+}
+
+/* ---- Figure 1: the finding locks onto the seeded lines. -------------------- */
+
+.detect {
+  background: var(--black);
+  color: var(--ink-300);
+}
+.code {
+  display: grid;
+  font: 400 0.75rem/1.72 var(--font-mono);
+  letter-spacing: -0.01em;
+  padding: 14px 0 0;
+}
+.codeRow {
+  display: block;
+  overflow: hidden;
+  padding: 0 16px 0 0;
+  position: relative;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.codeRow i {
+  color: var(--ink-550);
+  display: inline-block;
+  font-style: normal;
+  margin-right: 14px;
+  text-align: right;
+  width: 30px;
+}
+.codeRow[data-kind="del"] {
+  color: var(--ink-450);
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 255, 255, 0.2);
+}
+.codeRow[data-kind="add"] {
+  color: var(--chalk);
+}
+.codeRow[data-hit]::before {
+  background: rgba(255, 255, 255, 0.1);
+  border-left: 2px solid var(--chalk);
+  content: "";
+  inset: 0;
+  position: absolute;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.9s var(--ease-expo) 0.7s;
+}
+.tile:global(.in) .codeRow[data-hit]::before {
+  transform: scaleX(1);
+}
+/* The finding's location, on its own strip under the code. */
+.tag {
+  align-items: center;
+  background: var(--chalk);
+  bottom: 0;
+  color: var(--black);
+  display: flex;
+  font: 500 0.75rem/1 var(--font-mono);
+  gap: 8px;
+  left: 0;
+  margin: 0;
+  padding: 10px 16px;
+  position: absolute;
+  right: 0;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 0.7s var(--ease-expo) 1.3s;
+}
+.tag i {
+  background: var(--black);
+  display: block;
+  height: 5px;
+  width: 5px;
+}
+.tile:global(.in) .tag {
+  transform: none;
+}
+
+/* ---- Figure 2: a patch passes three gates. --------------------------------- */
+
+.gates {
+  background:
+    linear-gradient(var(--line-soft) 1px, transparent 1px) 0 0 / 100% 28px,
+    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px) 0 0 / 28px 100%;
+  display: grid;
+  place-items: center;
+}
+.rail {
+  align-items: center;
+  display: grid;
+  gap: 0;
+  grid-template-columns: repeat(3, 1fr);
+  padding-inline: 9%;
+  position: relative;
+  width: 100%;
+}
+.rail::before {
+  background: var(--line-strong);
+  content: "";
+  height: 1px;
+  left: 4%;
+  position: absolute;
+  right: 4%;
+  top: 23px;
+}
+.gate {
+  align-items: center;
+  color: var(--fg-muted);
+  display: grid;
+  font: 500 var(--text-label) / 1 var(--font-mono);
+  gap: 14px;
+  justify-items: center;
+  letter-spacing: var(--track-label);
+  position: relative;
+}
+.gate b {
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  display: block;
+  height: 46px;
+  position: relative;
+  width: 46px;
+}
+/* Each gate fills as the patch reaches it. */
+.gate b::after {
+  background: var(--fg);
+  content: "";
+  inset: 0;
+  position: absolute;
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+}
+.patch {
+  background: var(--fg);
+  height: 12px;
+  left: 4%;
+  margin: -6px 0 0 -6px;
+  position: absolute;
+  top: 23px;
+  width: 12px;
+  z-index: 2;
+}
+.tile:global(.in) .patch {
+  animation: travel 5.2s var(--ease-in-out) 0.6s infinite;
+}
+.tile:global(.in) .gate b::after {
+  animation: fill 5.2s ease 0.6s infinite;
+}
+.tile:global(.in) .gate:nth-of-type(3) b::after {
+  animation-name: fill-2;
+}
+.tile:global(.in) .gate:nth-of-type(4) b::after {
+  animation-name: fill-3;
+}
+@keyframes travel {
+  0% { left: 4%; transform: rotate(0deg); opacity: 0; }
+  6% { opacity: 1; }
+  22% { left: 22.7%; transform: rotate(90deg); }
+  30% { left: 22.7%; transform: rotate(90deg); }
+  48% { left: 50%; transform: rotate(180deg); }
+  56% { left: 50%; transform: rotate(180deg); }
+  74% { left: 77.3%; transform: rotate(270deg); }
+  82% { left: 77.3%; transform: rotate(270deg); opacity: 1; }
+  94% { left: 96%; transform: rotate(360deg); opacity: 0; }
+  100% { left: 96%; opacity: 0; }
+}
+@keyframes fill {
+  0%, 20% { transform: scaleY(0); }
+  28%, 90% { transform: scaleY(1); }
+  100% { transform: scaleY(0); }
+}
+@keyframes fill-2 {
+  0%, 46% { transform: scaleY(0); }
+  54%, 90% { transform: scaleY(1); }
+  100% { transform: scaleY(0); }
+}
+@keyframes fill-3 {
+  0%, 72% { transform: scaleY(0); }
+  80%, 90% { transform: scaleY(1); }
+  100% { transform: scaleY(0); }
+}
+
+/* ---- Figure 3: what a run leaves behind. ----------------------------------- */
+
+.proof {
+  align-content: center;
+  background: var(--paper);
+  display: grid;
+  padding: 0 clamp(16px, 2vw, 28px);
+}
+.hashes {
+  border-top: 1px solid var(--line);
+  margin: 0;
+}
+.hashes div {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 11px 0;
+}
+.hashes dt {
+  color: var(--fg-muted);
+  font: 500 var(--text-label) / 1 var(--font-mono);
+  letter-spacing: var(--track-label);
+}
+.hashes dd {
+  color: var(--fg);
+  font: 400 0.75rem/1 var(--font-mono);
+  margin: 0;
+}
+
+@media (max-width: 899px) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tile + .tile {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .figure {
+    height: 220px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile:global(.in) .patch,
+  .tile:global(.in) .gate b::after {
+    animation: none;
+  }
+  .patch {
+    left: 96%;
+    opacity: 0;
+  }
+  .gate b::after {
+    transform: scaleY(1);
+  }
+  .codeRow[data-hit]::before,
+  .tag {
+    transition: none;
+  }
+}

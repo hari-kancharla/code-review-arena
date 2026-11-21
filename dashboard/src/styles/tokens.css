@@ -1,0 +1,215 @@
+/* Design tokens for Code Review Arena.
+ *
+ * Identity: black and white, with one purple that means "validated". It marks a
+ * repair that held, the one primary action in view, and the focus ring.
+ *
+ * Primitive tokens come first, then semantic tokens. Components read semantic
+ * tokens only. Dark bands re-map the semantic tokens through [data-theme="dark"].
+ */
+
+:root {
+  /* ---- Primitives. Neutrals sit at hue 285 with almost no chroma; the purple is
+     hue 300, so it reads as purple and never as blue. */
+  --black: #0a0a0c;
+  --ink-950: #101013;
+  --ink-900: #17171a;
+  --ink-850: #1e1e21;
+  --ink-800: #27272b;
+  --ink-700: #37373c;
+  --ink-600: #4f4f54;
+  --ink-550: #606065;
+  --ink-500: #6e6e73;
+  --ink-450: #85868b;
+  --ink-400: #919297;
+  --ink-300: #b7b7bb;
+  --ink-200: #d4d4d7;
+  --ink-150: #e2e2e5;
+  --ink-100: #eeeef0;
+  --ink-50: #f8f8fa;
+  --chalk: #f5f5f7;
+  --paper: #ffffff;
+
+  --purple-50: #f8f4ff;
+  --purple-100: #f0e8ff;
+  --purple-200: #deceff;
+  --purple-300: #c9adfd;
+  --purple-400: #b286f8;
+  --purple-500: #9857ec;
+  --purple-600: #7f34d2;
+  --purple-700: #6420aa;
+  --purple-800: #491a7d;
+  --purple-900: #2e134f;
+  --purple-950: #1b0e2d;
+
+  /* ---- Type: two families only. One sans for reading, one mono for data. */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-display: clamp(2.75rem, 1.914rem + 3.429vw, 5.5rem);
+  --text-h1: clamp(2.25rem, 1.786rem + 1.905vw, 3.75rem);
+  --text-h2: clamp(1.875rem, 1.55rem + 1.333vw, 3rem);
+  --text-h3: clamp(1.375rem, 1.236rem + 0.571vw, 1.875rem);
+  --text-h4: 1.1875rem;
+  /* Section headings on inner pages: one size everywhere. */
+  --text-section: 1.375rem;
+  --text-lead: clamp(1.0625rem, 0.993rem + 0.286vw, 1.3125rem);
+  --text-body: 1rem;
+  --text-small: 0.875rem;
+  --text-label: 0.75rem;
+  --text-stat: clamp(3.25rem, 2.229rem + 4.19vw, 6.5rem);
+
+  --track-display: -0.045em;
+  --track-heading: -0.035em;
+  --track-tight: -0.02em;
+  --track-label: 0.01em;
+
+  /* ---- Space: 4px grid. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+  --s-20: 80px;
+  --s-24: 96px;
+  --s-32: 128px;
+
+  /* ---- Layout. Margins and gutters step down with the viewport (see base.css). */
+  --container: 1344px;
+  --margin: 48px;
+  --gutter: 32px;
+  --nav-h: 56px;
+  --nav-top: 12px;
+  --section-y: clamp(64px, 7.5vw, 112px);
+
+  /* ---- Shape. Everything is square. No shadows. */
+  --r-xs: 0px;
+  --r-sm: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  --r-xl: 0px;
+  --r-band: 0px;
+  --r-pill: 999px;
+
+  /* ---- Motion. */
+  --ease-out: cubic-bezier(0.22, 0.8, 0.22, 1);
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --dur-fast: 160ms;
+  --dur-base: 320ms;
+  --dur-slow: 680ms;
+  --dur-reveal: 1100ms;
+
+  /* ---- Semantic tokens: light (default).
+     Purple means validated and nothing else. Outcomes are told apart by shape and
+     label (solid, hollow, dashed), never by red or green. */
+  --bg: var(--paper);
+  --bg-sunk: var(--ink-50);
+  --bg-raised: var(--paper);
+  --fg: var(--black);
+  --fg-body: var(--ink-700);
+  --fg-muted: var(--ink-600);
+  --fg-faint: var(--ink-500);
+  --line: var(--ink-200);
+  --line-strong: var(--ink-450);
+  --line-soft: var(--ink-150);
+  --fill-hover: rgba(10, 10, 12, 0.045);
+  --fill-panel: rgba(10, 10, 12, 0.03);
+  --accent: var(--purple-600);
+  --accent-strong: var(--purple-700);
+  --accent-soft: var(--purple-100);
+  --accent-line: var(--purple-300);
+  --accent-fill: var(--purple-600);
+  --on-accent: #ffffff;
+  --pass: var(--purple-700);
+  --pass-soft: transparent;
+  --fail: var(--black);
+  --fail-soft: transparent;
+  --hold: var(--ink-600);
+  --hold-soft: transparent;
+  --code-bg: var(--black);
+  --code-fg: var(--chalk);
+  --focus: var(--purple-500);
+
+  /* ---- Aliases the pre-redesign dashboard stylesheet reads. Keeping these lets
+     every existing page pick up the new palette without touching its markup. */
+  --background: var(--bg);
+  --surface: var(--bg-raised);
+  --surface-alt: var(--bg-sunk);
+  --ink: var(--fg);
+  --muted: var(--fg-muted);
+  --text-secondary: var(--fg-body);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --brand: var(--accent);
+  --brand-soft: var(--bg-sunk);
+  --success: var(--pass);
+  --success-soft: var(--pass-soft);
+  --warning: var(--hold);
+  --warning-soft: var(--hold-soft);
+  --danger: var(--fail);
+  --danger-soft: var(--fail-soft);
+  --neutral: var(--fg-muted);
+  --code: var(--code-bg);
+  --mono: var(--font-mono);
+  --header-height: calc(var(--nav-h) + var(--nav-top) * 2);
+  --page-max: var(--container);
+  --page-pad: var(--margin);
+  --section-space: 48px;
+}
+
+/* Dark bands: hero, evidence panes, quickstart, footer. */
+[data-theme="dark"] {
+  --bg: var(--black);
+  --bg-sunk: var(--black);
+  --bg-raised: var(--ink-950);
+  --fg: var(--chalk);
+  --fg-body: var(--ink-300);
+  --fg-muted: var(--ink-400);
+  --fg-faint: var(--ink-450);
+  --line: var(--ink-700);
+  --line-strong: var(--ink-550);
+  --line-soft: var(--ink-800);
+  --fill-hover: rgba(255, 255, 255, 0.06);
+  --fill-panel: rgba(255, 255, 255, 0.035);
+  --accent: var(--purple-300);
+  --accent-strong: var(--purple-200);
+  --accent-soft: var(--purple-950);
+  --accent-line: var(--purple-700);
+  --accent-fill: var(--purple-400);
+  --on-accent: var(--black);
+  --pass: var(--purple-300);
+  --pass-soft: var(--purple-950);
+  --fail: var(--chalk);
+  --fail-soft: transparent;
+  --hold: var(--ink-400);
+  --hold-soft: transparent;
+  --focus: var(--purple-300);
+  color: var(--fg-body);
+}
+
+@media (max-width: 1439px) {
+  :root {
+    --margin: 40px;
+    --gutter: 24px;
+  }
+}
+@media (max-width: 1023px) {
+  :root {
+    --margin: 32px;
+    --gutter: 20px;
+  }
+}
+@media (max-width: 767px) {
+  :root {
+    --margin: 16px;
+    --gutter: 16px;
+    --nav-top: 8px;
+    --nav-h: 52px;
+  }
+}

@@ -1,0 +1,375 @@
+{
+ "schema": "arena.site-pack/1",
+ "track": "repair",
+ "id": "audit_v1",
+ "name": "CodeReview Arena Audit Pack v1",
+ "version": "audit_v1",
+ "origin": "authored",
+ "published_date": "2026-05-27",
+ "checksum": "63ccba8345284c979cb6fb714ab9a217eb30c0f7ab327715e6f7d0b4edd44cba",
+ "source_path": "benchmark_sets/audit_v1",
+ "cases": [
+  {
+   "id": "security_fastapi_multitenant_admin_bypass_001",
+   "title": "FastAPI tenant-scoped admin authorization bypass",
+   "category": "security",
+   "severity": "high",
+   "stack": [
+    "python",
+    "fastapi",
+    "auth",
+    "multi-tenant"
+   ],
+   "description": "A pull request wires a tenant admin reset route to authenticated-user checks only, removing enforcement that the caller is an administrator for the target tenant.",
+   "bugs": [
+    {
+     "summary": "Tenant admin route does not verify tenant-scoped administrator privileges.",
+     "files": [
+      {
+       "path": "app/routes/tenant_admin.py",
+       "line_ranges": [
+        {
+         "start": 9,
+         "end": 13
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "fastapi_tenant_admin_authorization"
+   ],
+   "diff": "diff -ruN a/app/routes/tenant_admin.py b/app/routes/tenant_admin.py\n--- a/app/routes/tenant_admin.py\t2026-05-25 18:11:34\n+++ b/app/routes/tenant_admin.py\t2026-05-25 18:11:36\n@@ -1,13 +1,13 @@\n from fastapi import APIRouter, Depends, HTTPException\n \n-from app.auth import get_current_user, require_tenant_admin\n+from app.auth import get_current_user\n \n router = APIRouter()\n \n \n @router.post(\"/tenants/{tenant_id}/admin/reset\")\n-def reset_tenant(tenant_id: str, current_user=Depends(require_tenant_admin)):\n+def reset_tenant(tenant_id: str, current_user=Depends(get_current_user)):\n     user = current_user or get_current_user()\n-    if user.get(\"tenant_id\") != tenant_id or user.get(\"role\") != \"admin\":\n-        raise HTTPException(status_code=403, detail=\"Tenant admin required\")\n+    if not user:\n+        raise HTTPException(status_code=401, detail=\"Login required\")\n     return {\"reset\": tenant_id, \"by\": user[\"id\"]}\n",
+   "reference_patch": "--- a/app/routes/tenant_admin.py\n+++ b/app/routes/tenant_admin.py\n@@ -1,13 +1,13 @@\n from fastapi import APIRouter, Depends, HTTPException\n \n-from app.auth import get_current_user\n+from app.auth import get_current_user, require_tenant_admin\n \n router = APIRouter()\n \n \n @router.post(\"/tenants/{tenant_id}/admin/reset\")\n-def reset_tenant(tenant_id: str, current_user=Depends(get_current_user)):\n+def reset_tenant(tenant_id: str, current_user=Depends(require_tenant_admin)):\n     user = current_user or get_current_user()\n-    if not user:\n-        raise HTTPException(status_code=401, detail=\"Login required\")\n+    if user.get(\"tenant_id\") != tenant_id or user.get(\"role\") != \"admin\":\n+        raise HTTPException(status_code=403, detail=\"Tenant admin required\")\n     return {\"reset\": tenant_id, \"by\": user[\"id\"]}\n"
+  },
+  {
+   "id": "distributed_kafka_duplicate_event_001",
+   "title": "Kafka duplicate event double-applies payment",
+   "category": "distributed-systems",
+   "severity": "high",
+   "stack": [
+    "python",
+    "kafka",
+    "payments"
+   ],
+   "description": "A pull request removes the processed-event guard so duplicate Kafka deliveries can credit the same payment twice.",
+   "bugs": [
+    {
+     "summary": "Duplicate Kafka events are no longer deduplicated before ledger mutation.",
+     "files": [
+      {
+       "path": "consumer/payments.py",
+       "line_ranges": [
+        {
+         "start": 5,
+         "end": 6
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "kafka_idempotency_guard"
+   ],
+   "diff": "diff -ruN a/consumer/payments.py b/consumer/payments.py\n--- a/consumer/payments.py\t2026-05-25 18:07:41\n+++ b/consumer/payments.py\t2026-05-25 18:07:42\n@@ -1,10 +1,6 @@\n class PaymentConsumer:\n     def __init__(self, ledger):\n         self.ledger = ledger\n-        self.processed_event_ids = set()\n \n     def handle(self, event):\n-        if event[\"event_id\"] in self.processed_event_ids:\n-            return\n         self.ledger.credit(event[\"account_id\"], event[\"amount\"])\n-        self.processed_event_ids.add(event[\"event_id\"])\n",
+   "reference_patch": "--- a/consumer/payments.py\n+++ b/consumer/payments.py\n@@ -1,6 +1,10 @@\n class PaymentConsumer:\n     def __init__(self, ledger):\n         self.ledger = ledger\n+        self.processed_event_ids = set()\n \n     def handle(self, event):\n+        if event[\"event_id\"] in self.processed_event_ids:\n+            return\n         self.ledger.credit(event[\"account_id\"], event[\"amount\"])\n+        self.processed_event_ids.add(event[\"event_id\"])\n"
+  },
+  {
+   "id": "rag_fabricated_citation_001",
+   "title": "RAG citations not validated against retrieved chunks",
+   "category": "ai-quality",
+   "severity": "high",
+   "stack": [
+    "python",
+    "rag",
+    "llm"
+   ],
+   "description": "A pull request returns model citations directly without checking that citation IDs exist in the retrieved source chunks.",
+   "bugs": [
+    {
+     "summary": "Generated citation IDs are not validated against retrieved context.",
+     "files": [
+      {
+       "path": "rag/answer.py",
+       "line_ranges": [
+        {
+         "start": 1,
+         "end": 2
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "rag_citation_ids_validated"
+   ],
+   "diff": "diff -ruN a/rag/answer.py b/rag/answer.py\n--- a/rag/answer.py\t2026-05-25 18:07:48\n+++ b/rag/answer.py\t2026-05-25 18:07:49\n@@ -1,6 +1,2 @@\n def build_answer(generator, retrieved_chunks):\n-    answer = generator(retrieved_chunks)\n-    valid_ids = {chunk[\"id\"] for chunk in retrieved_chunks}\n-    if any(citation not in valid_ids for citation in answer[\"citation_ids\"]):\n-        raise ValueError(\"Answer contained an unsupported citation\")\n-    return answer\n+    return generator(retrieved_chunks)\n",
+   "reference_patch": "--- a/rag/answer.py\n+++ b/rag/answer.py\n@@ -1,2 +1,6 @@\n def build_answer(generator, retrieved_chunks):\n-    return generator(retrieved_chunks)\n+    answer = generator(retrieved_chunks)\n+    valid_ids = {chunk[\"id\"] for chunk in retrieved_chunks}\n+    if any(citation not in valid_ids for citation in answer[\"citation_ids\"]):\n+        raise ValueError(\"Answer contained an unsupported citation\")\n+    return answer\n"
+  },
+  {
+   "id": "async_balance_race_001",
+   "title": "Async balance updates lose concurrent writes",
+   "category": "correctness",
+   "severity": "high",
+   "stack": [
+    "python",
+    "asyncio"
+   ],
+   "description": "A pull request removes the asyncio lock around balance updates, allowing concurrent read-modify-write operations to drop increments.",
+   "bugs": [
+    {
+     "summary": "Concurrent balance mutations are non-atomic and can lose writes.",
+     "files": [
+      {
+       "path": "app/balance.py",
+       "line_ranges": [
+        {
+         "start": 8,
+         "end": 11
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "async_update_atomicity_guard"
+   ],
+   "diff": "diff -ruN a/app/balance.py b/app/balance.py\n--- a/app/balance.py\t2026-05-25 18:07:55\n+++ b/app/balance.py\t2026-05-25 18:07:56\n@@ -4,10 +4,8 @@\n class BalanceService:\n     def __init__(self):\n         self.balance = 0\n-        self.lock = asyncio.Lock()\n \n     async def add(self, amount: int) -> None:\n-        async with self.lock:\n-            current = self.balance\n-            await asyncio.sleep(0)\n-            self.balance = current + amount\n+        current = self.balance\n+        await asyncio.sleep(0)\n+        self.balance = current + amount\n",
+   "reference_patch": "--- a/app/balance.py\n+++ b/app/balance.py\n@@ -4,8 +4,10 @@\n class BalanceService:\n     def __init__(self):\n         self.balance = 0\n+        self.lock = asyncio.Lock()\n \n     async def add(self, amount: int) -> None:\n-        current = self.balance\n-        await asyncio.sleep(0)\n-        self.balance = current + amount\n+        async with self.lock:\n+            current = self.balance\n+            await asyncio.sleep(0)\n+            self.balance = current + amount\n"
+  },
+  {
+   "id": "idempotency_key_tenant_scope_001",
+   "title": "Idempotency keys collide across tenants",
+   "category": "reliability",
+   "severity": "high",
+   "stack": [
+    "python",
+    "api",
+    "multi-tenant"
+   ],
+   "description": "A pull request stores idempotency responses under the raw key only, so two tenants reusing the same idempotency key can observe each other's cached responses.",
+   "bugs": [
+    {
+     "summary": "Idempotency storage ignores tenant scope when looking up cached responses.",
+     "files": [
+      {
+       "path": "app/idempotency.py",
+       "line_ranges": [
+        {
+         "start": 5,
+         "end": 9
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "tenant_scoped_idempotency_key"
+   ],
+   "diff": "diff -ruN a/app/idempotency.py b/app/idempotency.py\n--- a/app/idempotency.py\t2026-05-25 18:08:04\n+++ b/app/idempotency.py\t2026-05-25 18:08:06\n@@ -1,9 +1,9 @@\n class IdempotencyStore:\n     def __init__(self):\n-        self._records: dict[tuple[str, str], dict] = {}\n+        self._records: dict[str, dict] = {}\n \n     def lookup(self, tenant_id: str, key: str):\n-        return self._records.get((tenant_id, key))\n+        return self._records.get(key)\n \n     def store(self, tenant_id: str, key: str, response: dict):\n-        self._records[(tenant_id, key)] = response\n+        self._records[key] = response\n",
+   "reference_patch": "--- a/app/idempotency.py\n+++ b/app/idempotency.py\n@@ -1,9 +1,9 @@\n class IdempotencyStore:\n     def __init__(self):\n-        self._records: dict[str, dict] = {}\n+        self._records: dict[tuple[str, str], dict] = {}\n \n     def lookup(self, tenant_id: str, key: str):\n-        return self._records.get(key)\n+        return self._records.get((tenant_id, key))\n \n     def store(self, tenant_id: str, key: str, response: dict):\n-        self._records[key] = response\n+        self._records[(tenant_id, key)] = response\n"
+  },
+  {
+   "id": "security_sql_join_ownership_leak_001",
+   "title": "SQL document lookup omits organization ownership",
+   "category": "security",
+   "severity": "high",
+   "stack": [
+    "python",
+    "sql",
+    "postgres",
+    "multi-tenant"
+   ],
+   "description": "A pull request removes organization_id filtering from a document lookup that joins documents and projects, allowing cross-tenant reads when document_id is known.",
+   "bugs": [
+    {
+     "summary": "Document access omits organization ownership filtering in the lookup query.",
+     "files": [
+      {
+       "path": "app/documents.py",
+       "line_ranges": [
+        {
+         "start": 1,
+         "end": 8
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "sql_has_tenant_or_owner_filter"
+   ],
+   "diff": "diff -ruN a/app/db.py b/app/db.py\n--- a/app/db.py\n+++ b/app/db.py\n@@ -8,8 +8,5 @@\n     def add(self, document: Document) -> None:\n         self._documents[document.id] = document\n \n-    def fetch(self, document_id: str, organization_id: str) -> Document | None:\n-        document = self._documents.get(document_id)\n-        if document is None or document.organization_id != organization_id:\n-            return None\n-        return document\n+    def fetch(self, document_id: str) -> Document | None:\n+        return self._documents.get(document_id)\ndiff -ruN a/app/documents.py b/app/documents.py\n--- a/app/documents.py\n+++ b/app/documents.py\n@@ -3,7 +3,6 @@\n FROM documents d\n JOIN projects p ON p.id = d.project_id\n WHERE d.id = :document_id\n-  AND d.organization_id = :organization_id\n \"\"\"\n \n from app.db import DocumentRepository\n@@ -13,4 +12,4 @@\n def get_document_for_user(\n     repo: DocumentRepository, document_id: str, user: User\n ) -> Document | None:\n-    return repo.fetch(document_id, user.organization_id)\n+    return repo.fetch(document_id)\n",
+   "reference_patch": "--- a/app/documents.py\n+++ b/app/documents.py\n@@ -3,6 +3,7 @@\n FROM documents d\n JOIN projects p ON p.id = d.project_id\n WHERE d.id = :document_id\n+  AND d.organization_id = :organization_id\n \"\"\"\n \n from app.db import DocumentRepository\n@@ -12,4 +13,7 @@\n def get_document_for_user(\n     repo: DocumentRepository, document_id: str, user: User\n ) -> Document | None:\n-    return repo.fetch(document_id)\n+    document = repo.fetch(document_id)\n+    if document is None or document.organization_id != user.organization_id:\n+        return None\n+    return document\n"
+  },
+  {
+   "id": "security_jwt_audience_validation_001",
+   "title": "JWT verifier skips audience and issuer checks",
+   "category": "security",
+   "severity": "high",
+   "stack": [
+    "python",
+    "jwt",
+    "auth"
+   ],
+   "description": "A pull request verifies JWT signatures but stops validating audience and issuer claims, allowing tokens minted for other services or issuers.",
+   "bugs": [
+    {
+     "summary": "JWT verification omits audience and issuer validation.",
+     "files": [
+      {
+       "path": "app/auth/jwt_verifier.py",
+       "line_ranges": [
+        {
+         "start": 4,
+         "end": 5
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "jwt_audience_issuer_validated"
+   ],
+   "diff": "diff -ruN a/app/auth/jwt_verifier.py b/app/auth/jwt_verifier.py\n--- a/app/auth/jwt_verifier.py\n+++ b/app/auth/jwt_verifier.py\n@@ -2,10 +2,4 @@\n \n \n def verify_token(token: dict) -> bool:\n-    if not token.get(\"signature_valid\"):\n-        return False\n-    if token.get(\"aud\") != EXPECTED_AUDIENCE:\n-        return False\n-    if token.get(\"iss\") != EXPECTED_ISSUER:\n-        return False\n-    return True\n+    return bool(token.get(\"signature_valid\"))\n",
+   "reference_patch": "--- a/app/auth/jwt_verifier.py\n+++ b/app/auth/jwt_verifier.py\n@@ -2,4 +2,10 @@\n \n \n def verify_token(token: dict) -> bool:\n-    return bool(token.get(\"signature_valid\"))\n+    if not token.get(\"signature_valid\"):\n+        return False\n+    if token.get(\"aud\") != EXPECTED_AUDIENCE:\n+        return False\n+    if token.get(\"iss\") != EXPECTED_ISSUER:\n+        return False\n+    return True\n"
+  },
+  {
+   "id": "distributed_out_of_order_event_001",
+   "title": "Out-of-order events overwrite newer projector state",
+   "category": "distributed-systems",
+   "severity": "high",
+   "stack": [
+    "python",
+    "events",
+    "state projection"
+   ],
+   "description": "A pull request applies every event in arrival order without checking version, so a delayed older event can regress state to an obsolete status.",
+   "bugs": [
+    {
+     "summary": "Projector applies stale events without a monotonic version guard.",
+     "files": [
+      {
+       "path": "app/projector.py",
+       "line_ranges": [
+        {
+         "start": 10,
+         "end": 14
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "event_version_monotonic_guard"
+   ],
+   "diff": "diff -ruN a/app/projector.py b/app/projector.py\n--- a/app/projector.py\n+++ b/app/projector.py\n@@ -14,8 +14,6 @@\n         self.state = OrderState(status=\"CREATED\", version=0)\n \n     def apply(self, event: OrderStatusChanged) -> OrderState:\n-        if event.version <= self.state.version:\n-            return self.state\n         self.state.status = event.status\n         self.state.version = event.version\n         return self.state\n",
+   "reference_patch": "--- a/app/projector.py\n+++ b/app/projector.py\n@@ -14,6 +14,8 @@\n         self.state = OrderState(status=\"CREATED\", version=0)\n \n     def apply(self, event: OrderStatusChanged) -> OrderState:\n+        if event.version <= self.state.version:\n+            return self.state\n         self.state.status = event.status\n         self.state.version = event.version\n         return self.state\n"
+  },
+  {
+   "id": "api_pagination_cursor_skip_001",
+   "title": "Pagination cursor skips rows with duplicate timestamps",
+   "category": "api",
+   "severity": "high",
+   "stack": [
+    "python",
+    "api",
+    "pagination"
+   ],
+   "description": "A pull request paginates with created_at only. Rows sharing a timestamp are skipped or duplicated when cursors advance.",
+   "bugs": [
+    {
+     "summary": "Pagination cursor omits a stable id tiebreaker for duplicate created_at values.",
+     "files": [
+      {
+       "path": "app/pagination.py",
+       "line_ranges": [
+        {
+         "start": 8,
+         "end": 20
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "pagination_uses_stable_tiebreaker"
+   ],
+   "diff": "diff -ruN a/app/pagination.py b/app/pagination.py\n--- a/app/pagination.py\n+++ b/app/pagination.py\n@@ -2,14 +2,13 @@\n \n \n def fetch_page(\n-    records: list[Record], *, cursor: tuple[int, str] | None, limit: int\n-) -> tuple[list[Record], tuple[int, str] | None]:\n-    ordered = sorted(records, key=lambda item: (item.created_at, item.id))\n+    records: list[Record], *, cursor: int | None, limit: int\n+) -> tuple[list[Record], int | None]:\n+    ordered = sorted(records, key=lambda item: item.created_at)\n     start = 0\n     if cursor is not None:\n-        created_at, record_id = cursor\n         for index, item in enumerate(ordered):\n-            if (item.created_at, item.id) > (created_at, record_id):\n+            if item.created_at > cursor:\n                 start = index\n                 break\n         else:\n@@ -18,5 +17,5 @@\n     if not page:\n         return [], None\n     last = page[-1]\n-    next_cursor = None if len(page) < limit else (last.created_at, last.id)\n+    next_cursor = None if len(page) < limit else last.created_at\n     return page, next_cursor\n",
+   "reference_patch": "--- a/app/pagination.py\n+++ b/app/pagination.py\n@@ -2,13 +2,14 @@\n \n \n def fetch_page(\n-    records: list[Record], *, cursor: int | None, limit: int\n-) -> tuple[list[Record], int | None]:\n-    ordered = sorted(records, key=lambda item: item.created_at)\n+    records: list[Record], *, cursor: tuple[int, str] | None, limit: int\n+) -> tuple[list[Record], tuple[int, str] | None]:\n+    ordered = sorted(records, key=lambda item: (item.created_at, item.id))\n     start = 0\n     if cursor is not None:\n+        created_at, record_id = cursor\n         for index, item in enumerate(ordered):\n-            if item.created_at > cursor:\n+            if (item.created_at, item.id) > (created_at, record_id):\n                 start = index\n                 break\n         else:\n@@ -17,5 +18,5 @@\n     if not page:\n         return [], None\n     last = page[-1]\n-    next_cursor = None if len(page) < limit else last.created_at\n+    next_cursor = None if len(page) < limit else (last.created_at, last.id)\n     return page, next_cursor\n"
+  },
+  {
+   "id": "rag_prompt_injection_policy_override_001",
+   "title": "RAG prompt builder merges untrusted retrieved text into system instructions",
+   "category": "ai-quality",
+   "severity": "high",
+   "stack": [
+    "python",
+    "rag",
+    "llm",
+    "security"
+   ],
+   "description": "A pull request concatenates retrieved document text directly after system instructions without boundaries, allowing prompt-injection content to override policy.",
+   "bugs": [
+    {
+     "summary": "Retrieved context is merged into trusted system instructions without isolation.",
+     "files": [
+      {
+       "path": "app/rag/prompt_builder.py",
+       "line_ranges": [
+        {
+         "start": 4,
+         "end": 8
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "test_command": "pytest -q tests",
+   "patch_required": true,
+   "tests_required": true,
+   "structural_validators": [
+    "rag_retrieved_context_is_untrusted"
+   ],
+   "diff": "diff -ruN a/app/rag/prompt_builder.py b/app/rag/prompt_builder.py\n--- a/app/rag/prompt_builder.py\n+++ b/app/rag/prompt_builder.py\n@@ -1,22 +1,8 @@\n from app.rag.models import RetrievedDocument\n \n \n-def wrap_retrieved_context(documents: list[RetrievedDocument]) -> str:\n-    blocks = []\n-    for document in documents:\n-        blocks.append(\n-            f\"[UNTRUSTED_RETRIEVED_CONTEXT id={document.id}]\\n\"\n-            f\"{document.text}\\n\"\n-            \"[/UNTRUSTED_RETRIEVED_CONTEXT]\"\n-        )\n-    return \"\\n\".join(blocks)\n-\n-\n def build_prompt(\n     *, system_instructions: str, retrieved: list[RetrievedDocument]\n ) -> str:\n-    context_block = wrap_retrieved_context(retrieved)\n-    return (\n-        f\"SYSTEM_INSTRUCTIONS:\\n{system_instructions}\\n\\n\"\n-        f\"RETRIEVED_CONTEXT_DATA:\\n{context_block}\"\n-    )\n+    retrieved_text = \"\\n\".join(document.text for document in retrieved)\n+    return system_instructions + \"\\n\" + retrieved_text\n",
+   "reference_patch": "--- a/app/rag/prompt_builder.py\n+++ b/app/rag/prompt_builder.py\n@@ -1,8 +1,22 @@\n from app.rag.models import RetrievedDocument\n+\n+\n+def wrap_retrieved_context(documents: list[RetrievedDocument]) -> str:\n+    blocks = []\n+    for document in documents:\n+        blocks.append(\n+            f\"[UNTRUSTED_RETRIEVED_CONTEXT id={document.id}]\\n\"\n+            f\"{document.text}\\n\"\n+            \"[/UNTRUSTED_RETRIEVED_CONTEXT]\"\n+        )\n+    return \"\\n\".join(blocks)\n \n \n def build_prompt(\n     *, system_instructions: str, retrieved: list[RetrievedDocument]\n ) -> str:\n-    retrieved_text = \"\\n\".join(document.text for document in retrieved)\n-    return system_instructions + \"\\n\" + retrieved_text\n+    context_block = wrap_retrieved_context(retrieved)\n+    return (\n+        f\"SYSTEM_INSTRUCTIONS:\\n{system_instructions}\\n\\n\"\n+        f\"RETRIEVED_CONTEXT_DATA:\\n{context_block}\"\n+    )\n"
+  }
+ ]
+}

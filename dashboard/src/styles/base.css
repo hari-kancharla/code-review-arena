@@ -1,0 +1,286 @@
+/* Base element styles and the small set of shared primitives every page uses.
+ * Loaded after the pre-redesign stylesheet, so these rules win where both speak. */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--black);
+  scroll-padding-top: calc(var(--nav-h) + var(--nav-top) + 24px);
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg-body);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-feature-settings: "ss01", "cv11";
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--purple-500);
+  color: #fff;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+h1,
+h2 {
+  letter-spacing: var(--track-heading) !important;
+}
+h3,
+h4 {
+  letter-spacing: var(--track-tight) !important;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--font-mono);
+}
+
+a:focus-visible,
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: var(--r-xs);
+}
+
+.skip-link {
+  background: var(--fg);
+  border-radius: 0 0 var(--r-sm) 0;
+  color: var(--bg);
+  font: 500 13px/1 var(--font-mono);
+  left: var(--margin);
+  padding: 12px 16px;
+  position: fixed;
+  top: -80px;
+  z-index: 200;
+}
+/* Shown under the navigation bar, so it never covers the logo. */
+.skip-link:focus {
+  top: calc(var(--nav-top) + var(--nav-h) + 8px);
+}
+
+/* ---- Layout primitives ---------------------------------------------------- */
+
+.ui-container {
+  margin-inline: auto;
+  width: min(100% - var(--margin) * 2, var(--container));
+}
+
+.ui-band {
+  background: var(--bg);
+  color: var(--fg-body);
+  padding-block: var(--section-y);
+  position: relative;
+}
+
+/* Twelve-column grid on desktop, eight on tablets, four on phones. */
+.ui-grid {
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+@media (max-width: 1023px) {
+  .ui-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+@media (max-width: 599px) {
+  .ui-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---- Type primitives ------------------------------------------------------ */
+
+.ui-display {
+  font-size: var(--text-display);
+  letter-spacing: var(--track-display) !important;
+  line-height: 0.98;
+}
+.ui-h1 {
+  font-size: var(--text-h1);
+  letter-spacing: var(--track-display) !important;
+  line-height: 1.02;
+}
+.ui-h2 {
+  font-size: var(--text-h2);
+  line-height: 1.06;
+}
+.ui-h3 {
+  font-size: var(--text-h3);
+  line-height: 1.15;
+}
+.ui-lead {
+  color: var(--fg-body);
+  font-size: var(--text-lead);
+  letter-spacing: -0.012em;
+  line-height: 1.5;
+}
+/* The second half of a two-tone headline. */
+.ui-dim {
+  color: var(--fg-muted);
+}
+[data-theme="dark"] .ui-dim {
+  color: var(--ink-400);
+}
+
+.ui-label {
+  color: var(--fg-muted);
+  font: 500 var(--text-label) / 1.4 var(--font-mono);
+  /* !important: also used on headings, which otherwise get display tracking. */
+  letter-spacing: 0.01em !important;
+}
+
+/* Section label: a position number and a name, in the mono face. */
+.ui-eyebrow {
+  align-items: baseline;
+  color: var(--fg);
+  display: inline-flex;
+  font: 500 var(--text-label) / 1.4 var(--font-mono);
+  gap: 0.9em;
+  letter-spacing: 0.02em;
+  margin: 0;
+  white-space: nowrap;
+}
+.ui-eyebrow > span {
+  color: var(--fg-muted);
+}
+
+/* ---- Buttons -------------------------------------------------------------- */
+
+.ui-btn {
+  align-items: center;
+  background: var(--fg);
+  border: 1px solid var(--fg);
+  border-radius: var(--r-sm);
+  color: var(--bg);
+  cursor: pointer;
+  display: inline-flex;
+  font: 500 0.875rem/1 var(--font-sans);
+  gap: 10px;
+  height: 40px;
+  justify-content: center;
+  letter-spacing: -0.005em;
+  padding: 0 16px;
+  text-decoration: none;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-base) var(--ease-out);
+  white-space: nowrap;
+}
+.ui-btn:hover {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+  text-decoration: none;
+}
+.ui-btn:active {
+  transform: translateY(1px);
+}
+/* The one purple action in view. White on purple-600 over paper, black on
+   purple-400 over black: both clear 6:1. */
+.ui-btn--accent {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
+.ui-btn--accent:hover {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+}
+.ui-btn--ghost {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--fg);
+}
+.ui-btn--ghost:hover {
+  background: var(--fill-hover);
+  border-color: var(--fg);
+  color: var(--fg);
+}
+.ui-btn--sm {
+  font-size: 0.8125rem;
+  height: 32px;
+  padding: 0 12px;
+}
+.ui-btn .ui-arrow,
+.ui-link .ui-arrow {
+  display: inline-block;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.ui-btn:hover .ui-arrow,
+.ui-link:hover .ui-arrow {
+  transform: translateX(4px);
+}
+
+/* Text link with a travelling arrow. */
+.ui-link {
+  align-items: center;
+  color: var(--fg);
+  display: inline-flex;
+  font: 500 0.875rem/1.2 var(--font-sans);
+  gap: 8px;
+  letter-spacing: -0.005em;
+  padding-block: 6px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+}
+.ui-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Hairline rule that draws in from the left when revealed. */
+.ui-rule {
+  background: var(--line);
+  border: 0;
+  height: 1px;
+  margin: 0;
+  width: 100%;
+}
+
+.ui-visually-hidden {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* Full-size tap targets on phones. */
+@media (max-width: 767px) {
+  .ui-btn {
+    height: 44px;
+  }
+}

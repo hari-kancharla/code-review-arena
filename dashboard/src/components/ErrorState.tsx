@@ -1,5 +1,5 @@
 export function ErrorState({
-  title = "Something failed",
+  title = "This page could not be loaded",
   message,
   action,
 }: {

@@ -2,12 +2,14 @@ import { CodeBlock } from "../../../components/CodeBlock";
 import { DocsLayout } from "../../../components/DocsLayout";
 import { PageHeader } from "../../../components/PageHeader";
 
+
+export const metadata = { title: "CLI reference" };
+
 export default function CliReferencePage() {
   return (
     <>
-      <PageHeader eyebrow="Docs" title="CLI Reference" description="Core commands for local benchmark execution and reporting." />
+      <PageHeader eyebrow="Docs" title="CLI reference" description="Core commands for local benchmark execution and reporting." />
       <DocsLayout>
-        <h1>CLI reference</h1>
         <h2>Validate a benchmark pack</h2>
         <CodeBlock compact>{`arena validate benchmark_sets/v1
 arena validate benchmark_sets/audit_v1

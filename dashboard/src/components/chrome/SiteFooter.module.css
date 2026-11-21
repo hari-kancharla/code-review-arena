@@ -1,0 +1,242 @@
+.root {
+  background: var(--black);
+  color: var(--fg-body);
+  overflow: hidden;
+  position: relative;
+}
+
+/* ---- The wordmark stage ---------------------------------------------------- */
+
+.stage {
+  margin-inline: auto;
+  padding-top: clamp(40px, 6vw, 88px);
+  width: min(100% - var(--margin) * 2, var(--container));
+}
+.stageMeta {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: var(--s-4);
+  justify-content: space-between;
+  padding-bottom: 12px;
+}
+.stageMeta span:last-child {
+  text-align: right;
+}
+.wordmark {
+  container-type: size;
+  height: clamp(120px, 25.5vw, 370px);
+  margin-top: clamp(16px, 2.4vw, 36px);
+  position: relative;
+}
+.canvas {
+  --wordmark-font: var(--font-geist-sans), system-ui, sans-serif;
+  cursor: crosshair;
+  font-family: var(--font-mono);
+  height: 100%;
+  inset: 0;
+  max-width: none;
+  opacity: 0;
+  position: absolute;
+  transition: opacity 0.6s ease;
+  width: 100%;
+}
+.canvas[data-state="ready"] {
+  opacity: 1;
+}
+/* Shown until the canvas is drawing, and kept if WebGL is unavailable. */
+.fallback {
+  align-items: center;
+  color: transparent;
+  display: flex;
+  font-family: var(--font-sans);
+  font-size: min(29cqw, 128cqh);
+  font-weight: 900;
+  inset: 0;
+  justify-content: center;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  pointer-events: none;
+  position: absolute;
+  transition: opacity 0.6s ease;
+  -webkit-text-stroke: 1px var(--line-strong);
+  user-select: none;
+}
+.canvas[data-state="ready"] ~ .fallback {
+  opacity: 0;
+}
+
+/* ---- Columns --------------------------------------------------------------- */
+
+.body {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: var(--s-12) var(--gutter);
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  margin-top: clamp(20px, 3vw, 44px);
+  padding-block: clamp(36px, 5vw, 64px);
+}
+.lead {
+  align-content: start;
+  display: grid;
+  gap: var(--s-5);
+  justify-items: start;
+}
+.mark {
+  color: #fff;
+  display: inline-flex;
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+.mark:hover {
+  transform: scale(1.08);
+}
+.statement {
+  color: var(--fg);
+  font-size: clamp(1.0625rem, 0.7vw + 0.9rem, 1.375rem);
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  margin: 0;
+  max-width: 30ch;
+}
+.status {
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--fg-body);
+  display: inline-flex;
+  font: 500 var(--text-label) / 1 var(--font-mono);
+  gap: 9px;
+  letter-spacing: var(--track-label);
+  margin: 0;
+  padding: 8px 10px;
+}
+.status i {
+  background: var(--fg-faint);
+  display: block;
+  height: 6px;
+  width: 6px;
+}
+.status[data-state="up"] i {
+  animation: pulse 2.4s ease-in-out infinite;
+  background: var(--chalk);
+}
+.status[data-state="down"] i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-300);
+}
+
+.columns {
+  display: grid;
+  gap: var(--s-10) var(--gutter);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.columns h2 {
+  margin: 0 0 14px;
+}
+.columns ul {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.columns a {
+  color: var(--fg-body);
+  display: inline-block;
+  font-size: 0.875rem;
+  letter-spacing: -0.005em;
+  padding: 5px 0;
+  position: relative;
+  text-decoration: none;
+  transition: color var(--dur-fast) ease, transform var(--dur-base) var(--ease-out);
+}
+.columns a::before {
+  background: var(--fg);
+  content: "";
+  height: 5px;
+  left: -13px;
+  opacity: 0;
+  position: absolute;
+  top: calc(50% - 2.5px);
+  transform: scale(0);
+  transition: opacity var(--dur-fast) ease, transform var(--dur-base) var(--ease-spring);
+  width: 5px;
+}
+.columns a:hover {
+  color: #fff;
+  text-decoration: none;
+  transform: translateX(13px);
+}
+.columns a:hover::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.base {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-small);
+  gap: 8px var(--s-8);
+  padding-block: 20px 28px;
+}
+.base p {
+  margin: 0;
+}
+.base a {
+  color: var(--fg-body);
+  margin-left: auto;
+}
+.base a:hover {
+  color: #fff;
+}
+
+@media (max-width: 1023px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 599px) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stageMeta span:last-child {
+    display: none;
+  }
+  .base a {
+    margin-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status[data-state="up"] i {
+    animation: none;
+  }
+  .columns a,
+  .columns a::before,
+  .mark {
+    transition: none;
+  }
+}
+
+/* Keyframes are module-scoped, so the shared ones are declared here too. */
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+/* On a phone the character cells would be too few to read, so the wordmark is set as type. */
+@media (max-width: 639px) {
+  .canvas {
+    display: none;
+  }
+  .fallback,
+  .canvas[data-state="ready"] ~ .fallback {
+    color: var(--chalk);
+    opacity: 1;
+    -webkit-text-stroke: 0;
+  }
+  .columns a {
+    padding-block: 11px;
+  }
+}

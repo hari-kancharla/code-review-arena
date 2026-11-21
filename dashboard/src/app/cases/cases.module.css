@@ -1,0 +1,494 @@
+/* The case catalog: packs as header lines, cases as lines on fixed columns.
+ * Severity is a weight mark (four rising bars); patch, tests and validators are a
+ * mark each: filled is required, a dash is not. Rules are scoped under .root so
+ * they outrank the shell's element styles without !important. */
+
+.root {
+  min-width: 0;
+}
+.sr {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* ---- Above the list ----------------------------------------------------------- */
+
+.root .summary {
+  color: var(--fg-body);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  margin: 0;
+}
+.clear {
+  align-self: end;
+  background: none;
+  border: 0;
+  color: var(--fg);
+  cursor: pointer;
+  font: 400 0.8125rem/1 var(--font-mono);
+  min-height: 36px;
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.clear:hover {
+  text-decoration-color: currentColor;
+}
+/* Takes what the search field leaves of its line; whatever follows wraps. */
+.chipLine {
+  align-items: end;
+  display: flex;
+  flex: 1 1 calc(100% - 300px);
+  flex-wrap: wrap;
+  gap: 16px clamp(18px, 2.6vw, 40px);
+  min-width: 0;
+}
+.root .none {
+  color: var(--fg-body);
+  font-size: 0.9375rem;
+  margin: 0;
+}
+.none .clear {
+  margin-left: 10px;
+}
+.legend {
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.75rem/1.4 var(--font-mono);
+  gap: 6px 22px;
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+}
+.legend li {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+/* Only where the column labels are gone and the three marks stand alone. */
+.legend .legendOrder {
+  display: none;
+}
+
+/* ---- Columns ------------------------------------------------------------------ */
+
+/* number, id, title, category, severity, stack, three marks, arrow */
+.ledger {
+  --cols: 26px minmax(0, 4fr) minmax(0, 5fr) 140px 76px 190px 176px 14px;
+  --gap: 20px;
+}
+.ledger [data-col] {
+  grid-row: 1;
+  min-width: 0;
+}
+.ledger [data-col="no"] {
+  grid-column: 1;
+}
+.ledger [data-col="id"] {
+  grid-column: 2;
+}
+.ledger [data-col="title"] {
+  grid-column: 3;
+}
+.ledger [data-col="category"] {
+  grid-column: 4;
+}
+.ledger [data-col="severity"] {
+  grid-column: 5;
+}
+.ledger [data-col="stack"] {
+  grid-column: 6;
+}
+.ledger [data-col="reqs"] {
+  grid-column: 7;
+}
+.ledger [data-col="arrow"] {
+  grid-column: 8;
+}
+
+/* ---- Pack header line --------------------------------------------------------- */
+
+.pack {
+  border-top: 1px solid var(--line);
+  scroll-margin-top: calc(var(--nav-top) + var(--nav-h) + 16px);
+}
+.pack:first-of-type {
+  border-top-color: var(--fg);
+}
+.root .packHead {
+  font-size: 1rem;
+  line-height: 1.25;
+  margin: 0;
+}
+.packHead button {
+  align-items: start;
+  background: none;
+  border: 0;
+  color: var(--fg);
+  column-gap: var(--gap);
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: var(--cols);
+  min-height: 48px;
+  padding: 14px 0;
+  text-align: left;
+  width: 100%;
+}
+.chevron {
+  color: var(--fg-muted);
+  flex: none;
+  margin-top: 5px;
+  transform: rotate(-90deg);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.pack[data-open] .chevron {
+  transform: none;
+}
+.packTitle {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  grid-column: 2 / 4;
+  grid-row: 1;
+  min-width: 0;
+}
+.pack:not([data-open]) .packTitle {
+  grid-column: 2 / -1;
+}
+.packName {
+  font: 500 0.9375rem/20px var(--font-mono);
+  letter-spacing: -0.01em;
+}
+.packFacts {
+  color: var(--fg-muted);
+  font: 400 0.75rem/20px var(--font-mono);
+}
+.packHead button:hover .packName {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The column labels sit on the open pack's header line, over their columns. */
+.heads {
+  color: var(--fg-muted);
+  display: contents;
+  font: 500 0.75rem/20px var(--font-mono);
+  letter-spacing: 0.01em;
+}
+
+/* ---- Case lines --------------------------------------------------------------- */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 12px;
+}
+.row {
+  align-items: start;
+  border-top: 1px solid var(--line-soft);
+  column-gap: var(--gap);
+  display: grid;
+  grid-template-columns: var(--cols);
+  min-height: 44px;
+  padding: 11px 0;
+  position: relative;
+  transition: background-color var(--dur-fast) ease;
+}
+.row:hover {
+  background: var(--fill-panel);
+}
+.no {
+  color: var(--fg-muted);
+  font: 400 0.75rem/20px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.root .id {
+  color: var(--fg);
+  font: 500 0.8125rem/20px var(--font-mono);
+  text-decoration: none;
+}
+/* The whole line opens the case. */
+.root .id::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+.root .row:hover .id {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.title {
+  color: var(--fg-body);
+  font: 400 0.875rem/20px var(--font-sans);
+  letter-spacing: -0.005em;
+}
+/* On wide screens category and stack sit in the line's own columns. */
+.detail {
+  display: contents;
+}
+.category,
+.stack {
+  color: var(--fg-muted);
+  font: 400 0.75rem/20px var(--font-mono);
+}
+.category {
+  color: var(--fg-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fact {
+  white-space: nowrap;
+}
+.severity {
+  align-items: baseline;
+  color: var(--fg-body);
+  display: inline-flex;
+  font: 400 0.75rem/20px var(--font-mono);
+  gap: 8px;
+  white-space: nowrap;
+}
+.reqs {
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: 40px 40px 72px;
+}
+.row .reqs > span {
+  align-items: center;
+  color: var(--fg-muted);
+  display: inline-flex;
+  font: 400 0.75rem/20px var(--font-mono);
+  gap: 6px;
+  height: 20px;
+}
+.arrow {
+  color: var(--fg-muted);
+  font: 400 0.875rem/20px var(--font-mono);
+  transition: transform var(--dur-base) var(--ease-out), color var(--dur-fast) ease;
+}
+.row:hover .arrow {
+  color: var(--fg);
+  transform: translate3d(3px, 0, 0);
+}
+
+/* ---- Paging ------------------------------------------------------------------- */
+
+.more {
+  background: none;
+  border: 1px solid var(--line-strong);
+  color: var(--fg);
+  cursor: pointer;
+  font: 400 0.8125rem/1 var(--font-mono);
+  margin: 6px 0 16px;
+  min-height: 36px;
+  padding: 0 14px;
+  transition: border-color var(--dur-fast) ease;
+}
+.more:hover {
+  border-color: var(--fg);
+}
+.root .morePacks {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding-top: 14px;
+}
+.morePacks .more {
+  margin: 0;
+}
+.morePacks span {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1 var(--font-mono);
+}
+
+/* ---- Table view --------------------------------------------------------------- */
+
+/* The scroller takes its width from the page, never from the table inside it, so a
+   wide table scrolls here instead of widening the view switch above it. */
+.tableScroll {
+  min-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  width: 0;
+}
+.table {
+  border-collapse: collapse;
+  min-width: 980px;
+  width: 100%;
+}
+.table thead th {
+  border-bottom: 1px solid var(--fg);
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.3 var(--font-mono);
+  letter-spacing: 0.01em;
+  padding: 0 20px 10px 0;
+  text-align: left;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.table tbody th,
+.table tbody td {
+  border-bottom: 1px solid var(--line-soft);
+  padding: 11px 20px 11px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.table tr > :last-child {
+  padding-right: 0;
+}
+.table tbody tr:hover {
+  background: var(--fill-panel);
+}
+.table .tableCase {
+  font-weight: 400;
+}
+.root .tableId {
+  color: var(--fg);
+  display: block;
+  font: 500 0.8125rem/20px var(--font-mono);
+  white-space: nowrap;
+  width: max-content;
+}
+.tableTitle {
+  color: var(--fg-muted);
+  display: block;
+  font: 400 0.8125rem/1.45 var(--font-sans);
+  margin-top: 2px;
+  max-width: 44ch;
+}
+.tableMono {
+  color: var(--fg-body);
+  font: 400 0.75rem/20px var(--font-mono);
+}
+.tableNowrap {
+  white-space: nowrap;
+}
+.tableLine {
+  display: block;
+}
+.tableScroll + .morePacks {
+  border-top: 0;
+}
+
+/* ---- Narrower screens --------------------------------------------------------- */
+
+/* Category and stack move under the title. */
+@media (max-width: 1399px) {
+  .ledger {
+    --cols: 26px minmax(190px, 3fr) minmax(0, 5fr) 76px 176px 14px;
+    --gap: 16px;
+  }
+  .ledger [data-col="severity"] {
+    grid-column: 4;
+  }
+  .ledger [data-col="reqs"] {
+    grid-column: 5;
+  }
+  .ledger [data-col="arrow"] {
+    grid-column: 6;
+  }
+  .detail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    grid-column: 3;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .heads [data-col="category"],
+  .heads [data-col="stack"] {
+    display: none;
+  }
+}
+/* Three short rows per case: number, id and severity; the title; then category,
+   stack and the three marks. */
+@media (max-width: 919px) {
+  .ledger {
+    --cols: 22px minmax(0, 1fr) auto;
+    --gap: 10px;
+  }
+  .legend .legendOrder {
+    display: inline-flex;
+  }
+  .heads {
+    display: none;
+  }
+  .packHead button {
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 13px 0;
+  }
+  .ledger .packTitle {
+    grid-column: 2;
+  }
+  .row {
+    padding: 12px 0;
+    row-gap: 3px;
+  }
+  .root .id {
+    overflow-wrap: anywhere;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 3px;
+  }
+  .ledger [data-col="severity"] {
+    grid-column: 3;
+  }
+  .ledger [data-col="title"] {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .detail {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .category {
+    overflow: visible;
+  }
+  .ledger .row [data-col="reqs"] {
+    align-self: end;
+    display: inline-flex;
+    gap: 6px;
+    grid-column: 3;
+    grid-row: 3;
+    justify-self: end;
+  }
+  .arrow {
+    display: none;
+  }
+  .more,
+  .clear {
+    min-height: 44px;
+  }
+  /* Narrow enough that the next column shows there is more to the right. */
+  .tableTitle {
+    max-width: 30ch;
+  }
+  /* A full-size touch area on the id without changing the row. */
+  .root .tableId {
+    margin: -12px 0;
+    padding: 12px 0;
+  }
+}
+/* The shared filter row stacks its filters here; the chips join that stack. */
+@media (max-width: 767px) {
+  .chipLine {
+    display: contents;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .arrow {
+    transition: none;
+  }
+}

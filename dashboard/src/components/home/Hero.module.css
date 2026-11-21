@@ -1,0 +1,262 @@
+.root {
+  background: var(--black);
+  border-radius: 0 0 var(--r-band) var(--r-band);
+  color: var(--fg-body);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  isolation: isolate;
+  min-height: min(100svh, 940px);
+  overflow: hidden;
+  padding-top: calc(var(--nav-top) + var(--nav-h));
+  position: relative;
+}
+
+/* The glyph stream. It keeps clear of the copy and the strip by itself (the canvas
+   measures both), so no mask is needed here. */
+.field {
+  font-family: var(--font-mono);
+  height: 100%;
+  inset: 0;
+  max-width: none;
+  opacity: 0;
+  position: absolute;
+  transition: opacity 1.6s ease;
+  width: 100%;
+  z-index: -2;
+}
+.field[data-state="ready"] {
+  opacity: 1;
+}
+/* Without WebGL the hero keeps a quiet static texture instead of an empty band. */
+.field[data-state="unsupported"] {
+  background-image: repeating-linear-gradient(0deg, transparent 0 8px, rgba(255, 255, 255, 0.14) 8px 10px);
+  mask-image: linear-gradient(90deg, transparent 40%, #000 70%);
+  opacity: 0.6;
+}
+
+/* A soft falloff at the far right, so the stream leaves the band instead of being cut. */
+.scrim {
+  background: linear-gradient(270deg, rgba(10, 10, 12, 0.55) 0%, rgba(10, 10, 12, 0) 9%);
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.grid {
+  align-items: center;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  padding-block: clamp(40px, 7vh, 88px);
+}
+.copy {
+  grid-column: 1 / span 7;
+}
+.terminal {
+  animation: rise 1.5s var(--ease-expo) 0.45s both;
+  grid-column: 8 / span 5;
+}
+
+/* One plain line above the headline: what it is and what it needs. */
+.pill {
+  align-items: center;
+  animation: enter-down 0.8s var(--ease-out) 0.2s both;
+  color: var(--fg-body);
+  display: inline-flex;
+  font: 500 var(--text-label) / 1.4 var(--font-mono);
+  gap: 10px;
+  letter-spacing: var(--track-label);
+  padding: 6px 0;
+  text-decoration: none;
+  transition: border-color var(--dur-fast) ease, color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.pill b {
+  color: var(--chalk);
+  font-weight: 500;
+}
+.pill b::after {
+  color: var(--fg-muted);
+  content: "·";
+  margin-left: 10px;
+}
+.pill svg {
+  opacity: 0.7;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.pill:hover {
+  color: #fff;
+  text-decoration: none;
+}
+.pill:hover svg {
+  transform: translate(2px, -2px);
+}
+
+.title {
+  color: #fff;
+  /* As wide as its text, so the stream behind the hero knows where the headline ends. */
+  width: fit-content;
+  /* Sized so each half of the headline holds one line beside the terminal. */
+  font-size: clamp(2.5rem, 4.35vw, 4rem);
+  font-weight: 500;
+  line-height: 1.02;
+  margin: clamp(20px, 3vh, 32px) 0 0;
+}
+.lineWrap {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+.line {
+  animation: line-up 1.25s var(--ease-expo) 0.3s both;
+  display: block;
+}
+.lineWrap + .lineWrap .line {
+  animation-delay: 0.42s;
+}
+.lineDim {
+  color: var(--ink-400);
+  font-weight: 400;
+}
+@keyframes line-up {
+  from { transform: translate3d(0, 108%, 0); }
+  to { transform: none; }
+}
+@keyframes rise {
+  from { filter: blur(10px); opacity: 0; transform: translate3d(0, 44px, 0) scale(0.965); }
+  to { filter: none; opacity: 1; transform: none; }
+}
+
+.lead {
+  animation: enter-up 1s var(--ease-out) 0.7s both;
+  color: var(--ink-300);
+  margin: clamp(20px, 3vh, 30px) 0 0;
+  max-width: 47ch;
+}
+.actions {
+  animation: enter-up 1s var(--ease-out) 0.82s both;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: clamp(24px, 3.6vh, 36px);
+}
+
+/* ---- Provenance strip: four joined cells ------------------------------------ */
+
+.strip {
+  animation: enter-up 1s var(--ease-out) 1s both;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  width: min(100% - var(--margin) * 2, var(--container));
+}
+.strip li + li {
+  border-left: 1px solid var(--line);
+}
+.strip a {
+  color: var(--fg-body);
+  display: grid;
+  gap: 5px;
+  padding: 16px 20px 22px;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) ease;
+}
+.strip li:first-child a {
+  padding-left: 0;
+}
+.strip a:hover {
+  background: rgba(255, 255, 255, 0.04);
+  text-decoration: none;
+}
+.strip li:first-child a:hover {
+  background: none;
+}
+.strip b {
+  color: var(--chalk);
+  font: 500 0.9375rem/1.3 var(--font-mono);
+  letter-spacing: -0.02em;
+}
+.strip small {
+  color: var(--ink-400);
+  font: 400 0.75rem/1.3 var(--font-mono);
+}
+.strip a:hover b {
+  text-decoration: underline;
+}
+
+@media (max-width: 1099px) {
+  .root {
+    min-height: 0;
+  }
+  .grid {
+    row-gap: 40px;
+  }
+  .copy,
+  .terminal {
+    grid-column: 1 / -1;
+  }
+  .scrim {
+    background: none;
+  }
+  .terminal {
+    max-width: 720px;
+  }
+}
+@media (max-width: 899px) {
+  .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .strip li:nth-child(3) {
+    border-left: 0;
+  }
+  .strip li:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .strip li:nth-child(3) a {
+    padding-left: 0;
+  }
+}
+@media (max-width: 599px) {
+  /* The line wraps on a phone instead of dropping its second half. */
+  .pill {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .pill b {
+    flex-basis: 100%;
+  }
+  .pill b::after {
+    display: none;
+  }
+  .pill {
+    padding-right: 8px;
+  }
+  .actions :global(.ui-btn) {
+    flex: 1 1 auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .line,
+  .lead,
+  .actions,
+  .terminal,
+  .strip {
+    animation: none;
+  }
+}
+
+/* Keyframes are module-scoped, so the shared ones are declared here too. */
+@keyframes enter-down {
+  from { opacity: 0; transform: translate3d(0, -14px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes enter-up {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: none; }
+}
