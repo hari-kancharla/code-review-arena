@@ -131,9 +131,9 @@ def fixture_manifest(root: Path, tag: str, extra: dict | None = None) -> tuple[P
     return file, manifest, digest(file.read_bytes())
 
 
-def test_all_descriptors_and_alias_policy(tmp_path: Path, monkeypatch) -> None:
+@pytest.fixture
+def pinned_manifest(tmp_path: Path, monkeypatch) -> tuple[Path, dict, str]:
     tag = TAGS[2]
-    path, manifest, pin = fixture_manifest(tmp_path, tag)
     monkeypatch.setitem(
         LAYER_PINS,
         tag,
@@ -147,7 +147,19 @@ def test_all_descriptors_and_alias_policy(tmp_path: Path, monkeypatch) -> None:
             )
         },
     )
+    return fixture_manifest(tmp_path, tag, {"runner": "llamacpp", "format": "gguf"})
+
+
+def test_all_descriptors_and_alias_policy(tmp_path: Path, pinned_manifest) -> None:
+    tag = TAGS[2]
+    path, manifest, pin = pinned_manifest
     result = verify_manifest(tmp_path, tag, pin)
+    assert (
+        result["manifest"]
+        == result["frozen_manifest_sha256"]
+        == result["installed_manifest_sha256"]
+        == pin
+    )
     assert set(result["layers"]) == {
         "config",
         "model",
@@ -194,6 +206,105 @@ def test_all_descriptors_and_alias_policy(tmp_path: Path, monkeypatch) -> None:
     path.write_bytes(compact(manifest))
     with pytest.raises(ModelFailure, match="multi_runner"):
         verify_manifest(tmp_path, tag, digest(path.read_bytes()))
+
+
+@pytest.fixture
+def wrapped_manifest(tmp_path, pinned_manifest):
+    path, registry, pin = pinned_manifest
+    blob = tmp_path / "blobs" / ("sha256-" + pin)
+    raw = path.read_bytes()
+    blob.write_bytes(raw)
+    ref = {
+        "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+        "digest": "sha256:" + pin,
+        "size": len(raw),
+    }
+    installed = {**registry, "layers": [*registry["layers"], ref]}
+    path.write_bytes(compact(installed))
+    return path, installed, pin, blob
+
+
+def test_single_manifest_reference_preserves_registry_identity(tmp_path, wrapped_manifest):
+    path, installed, pin, blob = wrapped_manifest
+    installed_sha = digest(path.read_bytes())
+    assert installed_sha != pin
+    wrapped = verify_manifest(tmp_path, TAGS[2], pin)
+    path.write_bytes(blob.read_bytes())
+    plain = verify_manifest(tmp_path, TAGS[2], pin)
+    assert plain["frozen_manifest_sha256"] == plain["installed_manifest_sha256"] == pin
+    assert wrapped == {**plain, "installed_manifest_sha256": installed_sha}
+    # Object key order can change in storage. Remaining layer order is significant.
+    installed["layers"].insert(1, installed["layers"].pop())
+    path.write_bytes(json.dumps(installed, sort_keys=True).encode())
+    assert verify_manifest(tmp_path, TAGS[2], pin)["installed_manifest_sha256"] == digest(
+        path.read_bytes()
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "second_reference",
+        "second_extra_layer",
+        "different_target",
+        "missing_reference_blob",
+        "corrupt_reference_blob",
+        "reference_size",
+        "reference_metadata",
+        "changed_layer",
+        "damaged_layer_blob",
+        "layer_order",
+        "layer_size_type",
+        "runner",
+        "format",
+        "extra_field",
+        "duplicate_key",
+    ],
+)
+def test_manifest_wrapper_rejects_unverified_changes(tmp_path, wrapped_manifest, change):
+    path, installed, pin, blob = wrapped_manifest
+    layers = installed["layers"]
+    ref = layers[-1]
+    expected_error = "manifest_changed"
+    if change == "second_reference":
+        layers.append(ref.copy())
+    elif change == "second_extra_layer":
+        layers.append(layers[4].copy())
+    elif change == "different_target":
+        # A real blob with equivalent JSON still has to match the frozen bytes.
+        different = blob.read_bytes() + b"\n"
+        other = digest(different)
+        (blob.parent / ("sha256-" + other)).write_bytes(different)
+        ref.update(digest="sha256:" + other, size=len(different))
+    elif change == "missing_reference_blob":
+        blob.unlink()
+        expected_error = "layer_mismatch"
+    elif change == "corrupt_reference_blob":
+        blob.write_bytes(blob.read_bytes().replace(b"gguf", b"fake"))
+        expected_error = "layer_mismatch"
+    elif change == "reference_size":
+        ref["size"] += 1
+        expected_error = "layer_mismatch"
+    elif change == "reference_metadata":
+        ref["runner"] = "other"
+    elif change == "changed_layer":
+        # Point the license descriptor at another existing, valid blob.
+        layers[4].update(size=layers[3]["size"], digest=layers[3]["digest"])
+    elif change == "damaged_layer_blob":
+        (blob.parent / layers[0]["digest"].replace(":", "-")).write_bytes(b"x" * layers[0]["size"])
+        expected_error = "layer_mismatch"
+    elif change == "layer_order":
+        layers[0], layers[1] = layers[1], layers[0]
+    elif change == "layer_size_type":
+        layers[0]["size"] = float(layers[0]["size"])
+    elif change in ("runner", "format", "extra_field"):
+        installed[change] = "other"
+    raw = compact(installed)
+    if change == "duplicate_key":
+        raw = b'{"runner":"other",' + raw[1:]
+    path.write_bytes(raw)
+    with pytest.raises(ModelFailure, match=expected_error):
+        verify_manifest(tmp_path, TAGS[2], pin)
 
 
 @pytest.mark.parametrize("tag", TAGS)

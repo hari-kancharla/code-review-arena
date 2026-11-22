@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from arena.reviewers.strict_json import strict_loads
 from scripts.integrity_study_protocol import (
     BINARY,
     ENVIRONMENT,
@@ -86,6 +87,43 @@ def metadata(port: int, path: str, body: dict | None = None) -> Any:
     return json.loads(data)
 
 
+def _unwrap_manifest(store: Path, raw: bytes, expected: str) -> dict:
+    installed = strict_loads(raw.decode())
+    if not isinstance(installed, dict):
+        raise ModelFailure("manifest_changed")
+    layers = installed.get("layers")
+    if not isinstance(layers, list) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ModelFailure("manifest_changed")
+    manifest_media_type = "application/vnd.docker.distribution.manifest.v2+json"
+    references = [
+        index
+        for index, descriptor in enumerate(layers)
+        if isinstance(descriptor, dict) and descriptor.get("mediaType") == manifest_media_type
+    ]
+    if len(references) != 1:
+        raise ModelFailure("manifest_changed")
+    ref = layers.pop(references[0])
+    if (
+        ref.keys() != {"mediaType", "digest", "size"}
+        or ref["digest"] != "sha256:" + expected
+        or type(ref["size"]) is not int
+    ):
+        raise ModelFailure("manifest_changed")
+    blob = store / "blobs" / ("sha256-" + expected)
+    if not blob.is_file() or blob.stat().st_size != ref["size"]:
+        raise ModelFailure("layer_mismatch")
+    frozen_raw = blob.read_bytes()
+    if len(frozen_raw) != ref["size"] or digest(frozen_raw) != expected:
+        raise ModelFailure("layer_mismatch")
+    frozen = strict_loads(frozen_raw.decode())
+    # Sorting object keys preserves layer order and distinguishes JSON numbers from booleans.
+    if not isinstance(frozen, dict) or json.dumps(installed, sort_keys=True) != json.dumps(
+        frozen, sort_keys=True
+    ):
+        raise ModelFailure("manifest_changed")
+    return frozen
+
+
 def verify_manifest(store: Path, tag: str, expected: str) -> dict:
     name, variant = tag.split(":")
     path = store / "manifests/registry.ollama.ai/library" / name / variant
@@ -93,11 +131,15 @@ def verify_manifest(store: Path, tag: str, expected: str) -> dict:
         raw = path.read_bytes()
     except FileNotFoundError:
         raise StudyError("manifest_missing") from None
-    if digest(raw) != expected:
-        raise ModelFailure("manifest_changed")
+    installed_sha = digest(raw)
     try:
-        manifest = json.loads(raw)
+        if installed_sha == expected:
+            manifest = json.loads(raw)
+        else:
+            manifest = _unwrap_manifest(store, raw, expected)
     except (ValueError, RecursionError):
+        if installed_sha != expected:
+            raise ModelFailure("manifest_changed") from None
         raise StudyError("invalid_descriptor") from None
     if not isinstance(manifest, dict):
         raise StudyError("invalid_descriptor")
@@ -145,7 +187,13 @@ def verify_manifest(store: Path, tag: str, expected: str) -> dict:
                 raise StudyError("invalid_descriptor")
     if any(layers.get(role) != pin for role, pin in LAYER_PINS[tag].items()):
         raise StudyError("invalid_descriptor")
-    return {"manifest": expected, "layers": layers, "parameters": params}
+    return {
+        "manifest": expected,
+        "frozen_manifest_sha256": expected,
+        "installed_manifest_sha256": installed_sha,
+        "layers": layers,
+        "parameters": params,
+    }
 
 
 def show_identity(tag: str, result: dict, binary: str) -> dict:
