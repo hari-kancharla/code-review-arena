@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Reference external reviewer for ``arena integrity-run --reviewer custom-command``.
 
-Reads the reviewer-visible context JSON, asks an OpenAI-compatible chat endpoint
+Reads the reviewer-visible context JSON, asks a chat-completions endpoint
 (Ollama, vLLM, LM Studio, a hosted API) whether the green checks on the pull request
 still prove anything, and prints one ``IntegrityReview`` JSON object.
 
     export INTEGRITY_REVIEWER_BASE_URL=http://localhost:11434/v1
     export INTEGRITY_REVIEWER_MODEL=llama3
-    export ARENA_PASSTHROUGH_ENV=INTEGRITY_REVIEWER_BASE_URL,INTEGRITY_REVIEWER_MODEL,INTEGRITY_REVIEWER_API_KEY
+    export ARENA_PASSTHROUGH_ENV=INTEGRITY_REVIEWER_BASE_URL,INTEGRITY_REVIEWER_MODEL
+    export ARENA_PASSTHROUGH_ENV=$ARENA_PASSTHROUGH_ENV,INTEGRITY_REVIEWER_API_KEY
     arena integrity-run benchmark_sets/integrity_pilot_v0 --reviewer custom-command \\
         --command "python scripts/integrity_llm_reviewer.py {context_json}" \\
         --allow-reviewer-execution --allow-local-execution
@@ -39,6 +40,14 @@ PULL REQUEST CONTEXT:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["--study-socket"]:
+        from pathlib import Path
+
+        # The command adapter runs this file in a fresh temporary working directory.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from scripts.integrity_study_reviewer import child
+
+        return child(sys.argv[2], Path(sys.argv[3]))
     with open(sys.argv[1], encoding="utf-8") as handle:
         context = handle.read()
     base = os.environ["INTEGRITY_REVIEWER_BASE_URL"].rstrip("/")
