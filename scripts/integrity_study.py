@@ -344,7 +344,9 @@ class Study:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("smoke", "score"))
-    parser.add_argument("--commit", required=True, help="Full approved direct child of paper-base")
+    parser.add_argument(
+        "--commit", required=True, help="Full SHA of the approved A2 run commit on paper-base"
+    )
     parser.add_argument(
         "--records", required=True, type=Path, help="Private study directory under paper/runs"
     )

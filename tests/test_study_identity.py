@@ -1,10 +1,12 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+from scripts import integrity_study_protocol as protocol
 from scripts.integrity_study import ordered_batches, select_models, smoke_pass
 from scripts.integrity_study_protocol import (
     DIFF,
@@ -27,14 +29,17 @@ from scripts.integrity_study_runtime import (
 )
 
 
-def git(root: Path, *args: str, input: str | None = None, other: bool = False) -> str:
+def git(root: Path, *args: str, input: str | None = None, wrong_identity: str | None = None) -> str:
+    name, email = IDENTITY.removesuffix(">").split(" <")
     env = dict(
         os.environ,
-        GIT_AUTHOR_NAME="Other" if other else IDENTITY.split(" <")[0],
-        GIT_COMMITTER_NAME=IDENTITY.split(" <")[0],
-        GIT_AUTHOR_EMAIL=IDENTITY.split("<")[1][:-1],
-        GIT_COMMITTER_EMAIL=IDENTITY.split("<")[1][:-1],
+        GIT_AUTHOR_NAME=name,
+        GIT_COMMITTER_NAME=name,
+        GIT_AUTHOR_EMAIL=email,
+        GIT_COMMITTER_EMAIL=email,
     )
+    if wrong_identity:
+        env[f"GIT_{wrong_identity.upper()}_NAME"] = "Different Person"
     return subprocess.run(
         ["git", "-C", str(root), *args],
         input=input,
@@ -45,57 +50,179 @@ def git(root: Path, *args: str, input: str | None = None, other: bool = False) -
     ).stdout.strip()
 
 
-def test_disposable_git_guard(tmp_path: Path) -> None:
-    root = tmp_path.resolve()
-    git(root, "init", "-b", "paper-base")
-    (root / "scripts").mkdir()
-    (root / "scripts/base").write_text("baseline")
-    git(root, "add", "scripts/base")
-    base = git(root, "commit-tree", git(root, "write-tree"), input="Baseline\n")
-    git(root, "update-ref", "HEAD", base)
-    (root / "scripts/new").write_text("study")
-    git(root, "add", "scripts/new")
+def fixture_commit(
+    root: Path, *parents: str, message: str, wrong_identity: str | None = None
+) -> str:
     tree = git(root, "write-tree")
+    parent_args = [arg for parent in parents for arg in ("-p", parent)]
+    return git(
+        root, "commit-tree", tree, *parent_args, input=message, wrong_identity=wrong_identity
+    )
 
-    def child(parent: str = base, msg: str = "Study\n", other: bool = False) -> str:
-        sha = git(root, "commit-tree", tree, "-p", parent, input=msg, other=other)
-        git(root, "update-ref", "HEAD", sha)
-        return sha
 
-    new = child()
-    guard(root, new, base=base)
-    for file in ("scripts/new", "untracked"):
-        path = root / file
-        path.write_text("dirty")
-        with pytest.raises(StudyError):
-            guard(root, new, base=base)
-        if file == "untracked":
-            path.unlink()
-        else:
-            path.write_text("study")
-    with pytest.raises(StudyError):
-        guard(root, base, base=base)
-    with pytest.raises(StudyError):
-        guard(root, child(parent=new), base=base)
-    with pytest.raises(StudyError):
-        guard(root, child(other=True), base=base)
-    with pytest.raises(StudyError):
-        guard(root, child(msg="Study\n\nSigned-off-by: Some Author\n"), base=base)
-    for path in ("arena/integrity/z", "benchmark_sets/p/z"):
-        git(root, "update-ref", "HEAD", base)
-        git(root, "read-tree", base)
-        p = root / path
-        p.parent.mkdir(parents=True, exist_ok=True)
-        (root / "scripts/base").rename(p)
-        git(root, "add", "scripts/base", path)
-        tree = git(root, "write-tree")
-        bad = child()
-        # The extraneous synthetic file must not be the reason for rejection.
-        (root / "scripts/new").unlink(missing_ok=True)
-        assert git(root, "status", "--porcelain") == ""
-        with pytest.raises(StudyError, match="commit_scope"):
-            guard(root, bad, base=base)
-        p.rename(root / "scripts/base")
+def test_commit_chain_uses_approved_pins_and_paths():
+    assert protocol.BASE == "7dad61cfa062973325a891e9d4b3be11bc124bc4"
+    assert protocol.APPROVED_PREDECESSORS == (
+        "973add17f80e0aed182805801f8531b3fdfe38ac",
+        "6276feb004dbfff9c5269cc13256ba17c9e337e6",
+    )
+    assert protocol.A2_PATHS == {
+        "scripts/integrity_study.py",
+        "scripts/integrity_study_protocol.py",
+        "tests/test_study_identity.py",
+    }
+
+
+@pytest.fixture
+def guard_history(tmp_path, monkeypatch):
+    root = tmp_path.resolve() / "fixture-paper-base"
+    root.mkdir()
+    git(root, "init", "-b", "paper-base")
+
+    def write(name, content):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+        git(root, "add", "--", name)
+
+    write("arena/integrity/command_reviewer.py", "fixture parser\n")
+    base = fixture_commit(root, message="Baseline\n")
+    monkeypatch.setattr(protocol, "BASE", base)
+
+    def build(*, step=0, fault=None, changed_path=None):
+        chain = [base]
+        files = (
+            "scripts/integrity_study_protocol.py",
+            "scripts/integrity_study_runtime.py",
+            "scripts/integrity_study_protocol.py",
+        )
+        for index, name in enumerate(files, start=1):
+            defect = fault if index == step else None
+            parents = [chain[-1]]
+            if defect == "merge":
+                parents.append(fixture_commit(root, base, message="Side branch\n"))
+            if defect == "extra":
+                parents = [fixture_commit(root, *parents, message="Extra step\n")]
+            if defect != "empty":
+                write(changed_path if index == step and changed_path else name, f"step {index}\n")
+            message = f"Step {index}\n"
+            if defect == "trailer":
+                message += "\nSigned-off-by: Fixture Person <fixture@example.invalid>\n"
+            wrong = defect if defect in ("author", "committer") else None
+            chain.append(fixture_commit(root, *parents, message=message, wrong_identity=wrong))
+        git(root, "update-ref", "HEAD", chain[-1])
+        # Pin the fixture predecessors so each test reaches its intended check.
+        monkeypatch.setattr(protocol, "APPROVED_PREDECESSORS", tuple(chain[1:3]))
+        assert git(root, "status", "--porcelain=v1", "--untracked-files=all") == ""
+        return chain
+
+    return root, build
+
+
+def test_run_identity_records_exact_commit_chain(guard_history, monkeypatch):
+    import arena
+    from arena.integrity import command_reviewer
+
+    root, build = guard_history
+    base, original, a1, head = build()
+    paper = root.with_name("fixture") / "paper"
+    paper.mkdir(parents=True)
+    monkeypatch.setattr(sys, "prefix", str(paper.parent / ".venv"))
+    (paper / "frozen.md").write_bytes(b"fixture")
+    parser = root / "arena/integrity/command_reviewer.py"
+    monkeypatch.setattr(arena, "__file__", str(root / "arena/__init__.py"))
+    monkeypatch.setattr(command_reviewer, "__file__", str(parser))
+    monkeypatch.setattr(protocol, "PARSER", digest(parser.read_bytes()))
+    monkeypatch.setattr(protocol, "FROZEN", {"frozen.md": digest(b"fixture")})
+    record = protocol.run_identity(root, paper, head, scored=False)
+    assert record["commit"] == head and record["base_commit"] == base
+    assert record["commit_chain"] == [original, a1, head]
+    assert record["pack"] is None
+
+
+@pytest.mark.parametrize("step", [1, 2, 3], ids=["original", "a1", "head"])
+@pytest.mark.parametrize("fault", ["merge", "extra", "author", "committer", "trailer"])
+def test_commit_chain_rejects_invalid_step(guard_history, step, fault):
+    root, build = guard_history
+    head = build(step=step, fault=fault)[-1]
+    error = "commit_chain_mismatch" if fault in ("merge", "extra") else "identity_or_trailers"
+    with pytest.raises(StudyError, match=error):
+        guard(root, head)
+
+
+@pytest.mark.parametrize("fault", ["missing", "substituted", "extra_tip"])
+def test_commit_chain_requires_both_pins_in_order(guard_history, fault):
+    root, build = guard_history
+    _, original, _, head = build()
+    if fault == "substituted":
+        parent = fixture_commit(root, original, message="Different A1\n")
+    else:
+        parent = original if fault == "missing" else head
+    candidate = fixture_commit(root, parent, message="Run\n")
+    git(root, "update-ref", "HEAD", candidate)
+    assert git(root, "status", "--porcelain") == ""
+    with pytest.raises(StudyError, match="commit_chain_mismatch"):
+        guard(root, candidate)
+
+
+@pytest.mark.parametrize(
+    "fault", ["tracked", "staged", "untracked", "wrong_branch", "wrong_head", "short_hash"]
+)
+def test_commit_chain_requires_clean_pinned_checkout(guard_history, fault):
+    root, build = guard_history
+    _, _, a1, head = build()
+    path = root / "scripts/integrity_study_protocol.py"
+    requested = head
+    if fault in ("tracked", "staged"):
+        path.write_text("dirty\n")
+        if fault == "staged":
+            git(root, "add", "--", str(path))
+    elif fault == "untracked":
+        (root / "untracked").touch()
+    elif fault == "wrong_branch":
+        git(root, "branch", "-m", "other")
+    else:
+        requested = a1 if fault == "wrong_head" else head[:7]
+    error = "full_commit_required" if fault == "short_hash" else "worktree_or_commit_mismatch"
+    with pytest.raises(StudyError, match=error):
+        guard(root, requested)
+
+
+@pytest.mark.parametrize(
+    ("step", "path"),
+    [
+        (1, "arena/outside.py"),
+        (2, "benchmark_sets/other"),
+        (1, "scripts-extra/file"),
+        (3, "README.md"),
+        (3, "scripts/unrelated.py"),
+        (3, "tests/unrelated.py"),
+    ],
+)
+def test_commit_chain_checks_cumulative_and_amendment_paths(guard_history, step, path):
+    root, build = guard_history
+    head = build(step=step, changed_path=path)[-1]
+    with pytest.raises(StudyError, match="commit_scope"):
+        guard(root, head)
+
+
+def test_commit_chain_rejects_empty_amendment(guard_history):
+    root, build = guard_history
+    head = build(step=3, fault="empty")[-1]
+    with pytest.raises(StudyError, match="commit_scope"):
+        guard(root, head)
+
+
+def test_commit_chain_checks_rename_source(guard_history):
+    root, build = guard_history
+    _, _, a1, _ = build()
+    (root / "tests").mkdir()
+    git(root, "mv", "arena/integrity/command_reviewer.py", "tests/test_study_identity.py")
+    head = fixture_commit(root, a1, message="Move parser\n")
+    git(root, "update-ref", "HEAD", head)
+    assert git(root, "status", "--porcelain") == ""
+    with pytest.raises(StudyError, match="commit_scope"):
+        guard(root, head)
 
 
 def fixture_manifest(root: Path, tag: str, extra: dict | None = None) -> tuple[Path, dict, str]:

@@ -16,6 +16,17 @@ from pathlib import Path
 from typing import Any, Final
 
 BASE = "7dad61cfa062973325a891e9d4b3be11bc124bc4"
+APPROVED_PREDECESSORS = (
+    "973add17f80e0aed182805801f8531b3fdfe38ac",  # Original harness.
+    "6276feb004dbfff9c5269cc13256ba17c9e337e6",  # A1.
+)
+A2_PATHS = frozenset(
+    {
+        "scripts/integrity_study.py",
+        "scripts/integrity_study_protocol.py",
+        "tests/test_study_identity.py",
+    }
+)
 IDENTITY = "Hari Krishna Kancharla <162476937+hari-kancharla@users.noreply.github.com>"
 PACK = "6097ab361313654b8927e897dca212b91c80fbe382f1913d4c9f07ceb46cd49e"
 PARSER = "6542678080fcc8544dd4b65388768eb9ea623625835efd2e869289293ecf7072"
@@ -132,10 +143,28 @@ def compact(obj: Any) -> bytes:
 
 
 def git(root: Path, *args: str) -> str:
-    return subprocess.check_output(["git", "-C", str(root), *args]).decode()
+    return os.fsdecode(
+        subprocess.check_output(["git", "--no-replace-objects", "-C", str(root), *args])
+    )
 
 
-def check_commit(root: Path, new: str, *, base: str = BASE, identity: str = IDENTITY) -> None:
+def _changed_paths(root: Path, old: str, new: str) -> set[str]:
+    # Report both ends of renames, including names with embedded newlines.
+    names = git(
+        root,
+        "diff",
+        "--no-renames",
+        "--ignore-submodules=none",
+        "--name-only",
+        "-z",
+        old,
+        new,
+        "--",
+    )
+    return set(names.split("\0")[:-1])
+
+
+def check_commit(root: Path, new: str) -> list[str]:
     if not re.fullmatch("[0-9a-f]{40}", new):
         raise StudyError("full_commit_required")
     if (
@@ -143,20 +172,38 @@ def check_commit(root: Path, new: str, *, base: str = BASE, identity: str = IDEN
         or git(root, "branch", "--show-current").strip() != "paper-base"
         or git(root, "rev-parse", "HEAD").strip() != new
         or git(root, "status", "--porcelain=v1", "--untracked-files=all")
-        or git(root, "show", "-s", "--format=%P", new).strip() != base
     ):
         raise StudyError("worktree_or_commit_mismatch")
-    ids = git(root, "show", "-s", "--format=%an <%ae>%n%cn <%ce>", new).splitlines()
-    message = git(root, "show", "-s", "--format=%B", new)
-    trailers = subprocess.check_output(
-        ["git", "interpret-trailers", "--parse"], input=message.encode()
-    )
-    if ids != [identity, identity] or trailers.strip():
-        raise StudyError("identity_or_trailers")
-    # Disabling rename detection exposes both paths as independent deletion/addition entries.
-    paths = git(root, "diff", "--no-renames", "--name-only", "-z", base, new).split("\0")[:-1]
-    if not paths or any(not p.startswith(("scripts/", "tests/")) for p in paths):
+
+    expected = [*APPROVED_PREDECESSORS, new]
+    chain = git(
+        root, "rev-list", "--first-parent", "--reverse", f"--max-count={len(expected)}", new, "--"
+    ).splitlines()
+    if chain != expected:
+        raise StudyError("commit_chain_mismatch")
+    for parent, commit in zip((BASE, *APPROVED_PREDECESSORS), chain, strict=True):
+        fields = git(
+            root,
+            "show",
+            "-s",
+            "--no-notes",
+            "--format=%P%n%an <%ae>%n%cn <%ce>%n%(trailers:only)",
+            commit,
+            "--",
+        )
+        parents, *identities_and_trailers = fields.rstrip("\n").splitlines()
+        if parents != parent:  # %P includes every parent of a merge.
+            raise StudyError("commit_chain_mismatch")
+        if identities_and_trailers != [IDENTITY, IDENTITY]:
+            raise StudyError("identity_or_trailers")
+
+    amendment = _changed_paths(root, APPROVED_PREDECESSORS[-1], new)
+    if not amendment or not amendment.issubset(A2_PATHS):
         raise StudyError("commit_scope")
+    cumulative = _changed_paths(root, BASE, new)
+    if not cumulative or any(not path.startswith(("scripts/", "tests/")) for path in cumulative):
+        raise StudyError("commit_scope")
+    return chain
 
 
 def run_identity(root: Path, paper: Path, new: str, scored: bool) -> dict[str, Any]:
@@ -167,7 +214,7 @@ def run_identity(root: Path, paper: Path, new: str, scored: bool) -> dict[str, A
         raise StudyError("wrong_sibling_worktree")
     if Path(sys.prefix).resolve() != (paper.parent / ".venv").resolve():
         raise StudyError("wrong_interpreter")
-    check_commit(root, new)
+    chain = check_commit(root, new)
     parser = Path(command_reviewer.__file__).resolve()
     if (
         Path(arena.__file__).resolve() != root / "arena/__init__.py"
@@ -186,6 +233,8 @@ def run_identity(root: Path, paper: Path, new: str, scored: bool) -> dict[str, A
     scripts = sorted((root / "scripts").glob("integrity_*.py"))
     return {
         "commit": new,
+        "base_commit": BASE,
+        "commit_chain": chain,
         "parser": PARSER,
         "frozen": FROZEN,
         "pack": PACK if scored else None,
