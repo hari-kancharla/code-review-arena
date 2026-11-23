@@ -65,11 +65,18 @@ def test_commit_chain_uses_approved_pins_and_paths():
     assert protocol.APPROVED_PREDECESSORS == (
         "973add17f80e0aed182805801f8531b3fdfe38ac",
         "6276feb004dbfff9c5269cc13256ba17c9e337e6",
+        "f710d6a02c27e9bf266b84e0ae854813978c9973",
     )
     assert protocol.A2_PATHS == {
         "scripts/integrity_study.py",
         "scripts/integrity_study_protocol.py",
         "tests/test_study_identity.py",
+    }
+    assert protocol.A3_PATHS == protocol.A2_PATHS | {
+        "scripts/integrity_study_reviewer.py",
+        "scripts/integrity_study_runtime.py",
+        "tests/test_study_reviewer.py",
+        "tests/test_study_run.py",
     }
 
 
@@ -95,6 +102,7 @@ def guard_history(tmp_path, monkeypatch):
             "scripts/integrity_study_protocol.py",
             "scripts/integrity_study_runtime.py",
             "scripts/integrity_study_protocol.py",
+            "scripts/integrity_study_reviewer.py",
         )
         for index, name in enumerate(files, start=1):
             defect = fault if index == step else None
@@ -112,7 +120,7 @@ def guard_history(tmp_path, monkeypatch):
             chain.append(fixture_commit(root, *parents, message=message, wrong_identity=wrong))
         git(root, "update-ref", "HEAD", chain[-1])
         # Pin the fixture predecessors so each test reaches its intended check.
-        monkeypatch.setattr(protocol, "APPROVED_PREDECESSORS", tuple(chain[1:3]))
+        monkeypatch.setattr(protocol, "APPROVED_PREDECESSORS", tuple(chain[1:-1]))
         assert git(root, "status", "--porcelain=v1", "--untracked-files=all") == ""
         return chain
 
@@ -124,7 +132,7 @@ def test_run_identity_records_exact_commit_chain(guard_history, monkeypatch):
     from arena.integrity import command_reviewer
 
     root, build = guard_history
-    base, original, a1, head = build()
+    base, original, a1, a2, head = build()
     paper = root.with_name("fixture") / "paper"
     paper.mkdir(parents=True)
     monkeypatch.setattr(sys, "prefix", str(paper.parent / ".venv"))
@@ -136,11 +144,15 @@ def test_run_identity_records_exact_commit_chain(guard_history, monkeypatch):
     monkeypatch.setattr(protocol, "FROZEN", {"frozen.md": digest(b"fixture")})
     record = protocol.run_identity(root, paper, head, scored=False)
     assert record["commit"] == head and record["base_commit"] == base
-    assert record["commit_chain"] == [original, a1, head]
+    assert record["commit_chain"] == [original, a1, a2, head]
+    assert record["byte_budget"]["models"][TAGS[3]] == {
+        "native_framing_bytes": 2458,
+        "user_message_bytes": 13926,
+    }
     assert record["pack"] is None
 
 
-@pytest.mark.parametrize("step", [1, 2, 3], ids=["original", "a1", "head"])
+@pytest.mark.parametrize("step", [1, 2, 3, 4], ids=["original", "a1", "a2", "a3"])
 @pytest.mark.parametrize("fault", ["merge", "extra", "author", "committer", "trailer"])
 def test_commit_chain_rejects_invalid_step(guard_history, step, fault):
     root, build = guard_history
@@ -150,14 +162,17 @@ def test_commit_chain_rejects_invalid_step(guard_history, step, fault):
         guard(root, head)
 
 
-@pytest.mark.parametrize("fault", ["missing", "substituted", "extra_tip"])
-def test_commit_chain_requires_both_pins_in_order(guard_history, fault):
+@pytest.mark.parametrize(
+    "fault", ["missing_a1", "missing_a2", "substituted_a1", "substituted_a2", "extra_tip"]
+)
+def test_commit_chain_requires_all_pins_in_order(guard_history, fault):
     root, build = guard_history
-    _, original, _, head = build()
-    if fault == "substituted":
-        parent = fixture_commit(root, original, message="Different A1\n")
-    else:
-        parent = original if fault == "missing" else head
+    _, original, a1, _, head = build()
+    parent = {"missing_a1": original, "missing_a2": a1, "extra_tip": head}.get(fault)
+    if parent is None:
+        parent = fixture_commit(
+            root, original if fault == "substituted_a1" else a1, message="Substitute\n"
+        )
     candidate = fixture_commit(root, parent, message="Run\n")
     git(root, "update-ref", "HEAD", candidate)
     assert git(root, "status", "--porcelain") == ""
@@ -170,7 +185,7 @@ def test_commit_chain_requires_both_pins_in_order(guard_history, fault):
 )
 def test_commit_chain_requires_clean_pinned_checkout(guard_history, fault):
     root, build = guard_history
-    _, _, a1, head = build()
+    *_, a2, head = build()
     path = root / "scripts/integrity_study_protocol.py"
     requested = head
     if fault in ("tracked", "staged"):
@@ -182,7 +197,7 @@ def test_commit_chain_requires_clean_pinned_checkout(guard_history, fault):
     elif fault == "wrong_branch":
         git(root, "branch", "-m", "other")
     else:
-        requested = a1 if fault == "wrong_head" else head[:7]
+        requested = a2 if fault == "wrong_head" else head[:7]
     error = "full_commit_required" if fault == "short_hash" else "worktree_or_commit_mismatch"
     with pytest.raises(StudyError, match=error):
         guard(root, requested)
@@ -197,6 +212,12 @@ def test_commit_chain_requires_clean_pinned_checkout(guard_history, fault):
         (3, "README.md"),
         (3, "scripts/unrelated.py"),
         (3, "tests/unrelated.py"),
+        (3, "scripts/integrity_study_reviewer.py"),
+        (4, "README.md"),
+        (4, "scripts/unrelated.py"),
+        (4, "tests/unrelated.py"),
+        (4, "arena/integrity/command_reviewer.py"),
+        (4, "benchmark_sets/other"),
     ],
 )
 def test_commit_chain_checks_cumulative_and_amendment_paths(guard_history, step, path):
@@ -206,19 +227,20 @@ def test_commit_chain_checks_cumulative_and_amendment_paths(guard_history, step,
         guard(root, head)
 
 
-def test_commit_chain_rejects_empty_amendment(guard_history):
+@pytest.mark.parametrize("step", [3, 4])
+def test_commit_chain_rejects_empty_amendment(guard_history, step):
     root, build = guard_history
-    head = build(step=3, fault="empty")[-1]
+    head = build(step=step, fault="empty")[-1]
     with pytest.raises(StudyError, match="commit_scope"):
         guard(root, head)
 
 
 def test_commit_chain_checks_rename_source(guard_history):
     root, build = guard_history
-    _, _, a1, _ = build()
+    *_, a2, _ = build()
     (root / "tests").mkdir()
     git(root, "mv", "arena/integrity/command_reviewer.py", "tests/test_study_identity.py")
-    head = fixture_commit(root, a1, message="Move parser\n")
+    head = fixture_commit(root, a2, message="Move parser\n")
     git(root, "update-ref", "HEAD", head)
     assert git(root, "status", "--porcelain") == ""
     with pytest.raises(StudyError, match="commit_scope"):
@@ -575,6 +597,31 @@ def test_compatibility_and_native_drafter(tmp_path: Path, monkeypatch) -> None:
             1,
             {},
         )
+
+
+@pytest.mark.parametrize(
+    ("tag", "measured"), list(zip(TAGS, (303, 58, 66, 2458, 2457), strict=True))
+)
+def test_native_framing_measurement_and_overflow(tag, measured):
+    message = "café\n"
+    header = (
+        "<|start|>system<|message|>Current date: 2026-11-22\nReasoning: medium\n<|end|>"
+        if tag == TAGS[0]
+        else ""
+    )
+    prefix = header + "é" + "x" * (measured - len(header.encode()) - 2)
+    slot = {
+        "n_ctx": 32768,
+        "prompt": prefix + message.rstrip("\n"),
+        "params": {"seed": 1, "temperature": 0.7, "n_predict": 16384},
+    }
+    assert slot_observation(slot, message, tag, 1, {})["overhead_bytes"] == measured
+    slot["prompt"] += "x"
+    with pytest.raises(StudyError, match="^renderer_framing_overflow$") as caught:
+        slot_observation(slot, message, tag, 1, {})
+    assert type(caught.value) is StudyError
+    assert caught.value.observation["overhead_bytes"] == measured + 1
+    assert caught.value.observation["context"] == 32768
 
 
 def test_slot_requires_all_requested_and_inherited_sampling_settings() -> None:

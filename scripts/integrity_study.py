@@ -19,6 +19,8 @@ from arena.integrity.models import (
     VisibleCISummary,
 )
 from scripts.integrity_study_protocol import (
+    A2_COMMIT,
+    CONTEXT_TOKENS,
     DIFF,
     FULL,
     SUPERVISOR_SECONDS,
@@ -35,6 +37,13 @@ from scripts.integrity_study_protocol import (
 )
 from scripts.integrity_study_reviewer import Session, adapter
 from scripts.integrity_study_runtime import Serving
+
+# These complete A2 outcome files bind the original code, serving identity and journal digest.
+RETAINED_SMOKES = {
+    TAGS[0]: "0e1315e16f2bfffdcbc665a15e704f42adc8d8785d15f4fd06728ec9e32a352e",
+    TAGS[1]: "744d867cd4c4d0bda22f64a35e76fb49be0ea68d9a901faf30088aefecd7f058",
+    TAGS[2]: "3bdff523d41600b043afe5391e1efb6959c1c556e69b65f39926670a3e5b3ab3",
+}
 
 
 def smoke_fixture(seed: int) -> IntegrityReviewContext:
@@ -68,7 +77,7 @@ def smoke_pass(tag: str, rows: list[dict]) -> bool:
             r.get("finish_reason") == "stop"
             and r.get("http_status") == 200
             and r.get("render_state") == "observed"
-            and r.get("context") == 32768
+            and r.get("context") == CONTEXT_TOKENS
             and r.get("latency_seconds", 901) <= 900
             and r.get("error") in (None, "invalid_review", "nontext_reply")
             for r in rows
@@ -141,6 +150,9 @@ class Study:
         self.private_root = self.paper / "private"
         if not self.out.is_relative_to(self.records_root):
             raise StudyError("records_must_be_in_paper_runs")
+        self.a2_records = self.records_root / f"local-reviewer-{A2_COMMIT[:7]}"
+        if self.out.is_relative_to(self.a2_records):
+            raise StudyError("previous_smoke_directory_is_read_only")
         self.exe, self.store, self.commit = args.executable, args.model_store, args.commit
         self.prompt = (self.paper / "prompts/integrity_review_v2.txt").read_bytes().decode()
         self.wrapper = self.root / "scripts/integrity_llm_reviewer.py"
@@ -160,16 +172,48 @@ class Study:
         except OSError:
             raise StudyError("private_write_failed") from None
 
+    def saved_smoke(self, tag: str, pin: dict) -> dict | None:
+        relative = Path("smoke") / str(TAGS.index(tag))
+        folder = self.out / relative
+        previous_hash = RETAINED_SMOKES.get(tag)
+        if previous_hash:
+            if (folder / "outcome.json").exists() or (folder / "events.sqlite3").exists():
+                raise StudyError("conflicting_retained_smoke")
+            folder = self.a2_records / relative
+        path = folder / "outcome.json"
+        if not path.is_file():
+            if previous_hash:
+                raise StudyError("missing_retained_smoke")
+            return None
+        raw = path.read_bytes()
+        if previous_hash and digest(raw) != previous_hash:
+            raise StudyError("smoke_record_changed")
+        result: dict = json.loads(raw)
+        valid_code = (
+            result["code"]["commit"] == A2_COMMIT if previous_hash else result["code"] == pin
+        )
+        if result["tag"] != tag or not valid_code:
+            raise StudyError("smoke_pin_changed")
+        journal = folder / "events.sqlite3"
+        if (
+            not journal.is_file()
+            or digest(compact(Journal.read_events(journal))) != result["evidence_sha256"]
+        ):
+            raise StudyError("smoke_record_changed")
+        return result
+
     def smoke(self, tag: str) -> dict:
+        pin = self.guard(False)
+        if tag == TAGS[4]:
+            primary = self.saved_smoke(TAGS[3], pin)
+            if primary is None or primary["passed"] is not False:
+                raise StudyError("fallback_not_triggered")
+        saved = self.saved_smoke(tag, pin)
+        if saved is not None:
+            return saved
         folder = self.out / "smoke" / str(TAGS.index(tag))
         private_dir(folder)
-        pin = self.guard(False)
         record = folder / "outcome.json"
-        if record.exists():
-            result: dict = json.loads(record.read_bytes())
-            if result["code"] != pin or result["tag"] != tag:
-                raise StudyError("smoke_pin_changed")
-            return result
         journal = self.writing_journal(folder)
         if journal.events():
             raise StudyError("interrupted_smoke_requires_review")
@@ -230,23 +274,17 @@ class Study:
             value: dict = json.loads(path.read_bytes())
 
             def saved(tag: str) -> dict:
-                outcome = self.out / "smoke" / str(TAGS.index(tag)) / "outcome.json"
-                if not outcome.is_file():
+                evidence = self.saved_smoke(tag, self.guard(False))
+                if evidence is None:
                     raise StudyError("missing_smoke")
-                evidence: dict = json.loads(outcome.read_bytes())
-                if (
-                    evidence["code"] != self.guard(False)
-                    or digest(compact(Journal(outcome.parent).events()))
-                    != evidence["evidence_sha256"]
-                ):
-                    raise StudyError("smoke_record_changed")
                 return evidence
 
             if value != select_models(saved):
                 raise StudyError("selection_changed")
             return value
         value = select_models(self.smoke)
-        frozen_json(path, value)
+        if value["qualified"]:
+            frozen_json(path, value)
         return value
 
     def score(self) -> None:
@@ -345,7 +383,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("smoke", "score"))
     parser.add_argument(
-        "--commit", required=True, help="Full SHA of the approved A2 run commit on paper-base"
+        "--commit", required=True, help="Full SHA of the approved A3 run commit on paper-base"
     )
     parser.add_argument(
         "--records", required=True, type=Path, help="Private study directory under paper/runs"

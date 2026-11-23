@@ -21,13 +21,16 @@ from typing import Any, TypeGuard
 from arena.core.limits import RAW_RESPONSE_BYTES
 from arena.integrity.command_reviewer import parse_integrity_review
 from scripts.integrity_study_protocol import (
+    FRAMING_BYTES,
     HTTP_SECONDS,
+    OUTPUT_TOKENS,
     PROMPT_HASH,
     TAGS,
     Journal,
     StudyError,
     compact,
     digest,
+    user_byte_limit,
 )
 from scripts.integrity_study_runtime import Serving
 
@@ -58,7 +61,7 @@ def request(tag: str, seed: int, message: str) -> dict:
         "messages": [{"role": "user", "content": message}],
         "temperature": 0.7,
         "seed": seed,
-        "max_tokens": 16384,
+        "max_tokens": OUTPUT_TOKENS,
         "stream": False,
         "reasoning_effort": "medium" if tag in TAGS[:2] else "none",
     }
@@ -230,6 +233,8 @@ class Session:
             "condition": condition,
             "seed": seed,
             "smoke": smoke,
+            "user_message_bound_bytes": user_byte_limit(serving.tag),
+            "framing_allowance_bytes": FRAMING_BYTES[serving.tag],
         }
         self.expected_render = expected_render
         self.slot_keys = slot_keys
@@ -277,7 +282,7 @@ class Session:
                     error = "prior_attempt_preserved"
         if not error and (obj.get("context_truncated") or obj.get("omitted_files")):
             error = "input_truncated"
-        elif not error and size is not None and size > 14336:
+        elif not error and size is not None and size > self.key["user_message_bound_bytes"]:
             error = "over_budget"
         if error:
             self.journal.add(
@@ -346,6 +351,7 @@ class Session:
                     error = self.pause(StudyError("renderer_drift"))
         except (StudyError, OSError, ValueError, http.client.HTTPException) as exc:
             fault = exc if isinstance(exc, StudyError) else StudyError("telemetry")
+            record.update(fault.observation)
             record["observation_error"] = str(fault)
             # A timed-out or truncated request can leave an earlier prompt in the native slot.
             incomplete = (

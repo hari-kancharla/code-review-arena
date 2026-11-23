@@ -19,10 +19,13 @@ from typing import Any
 from arena.reviewers.strict_json import strict_loads
 from scripts.integrity_study_protocol import (
     BINARY,
+    CONTEXT_TOKENS,
     ENVIRONMENT,
+    FRAMING_BYTES,
     HTTP_SECONDS,
     LAYER_PINS,
     MANIFESTS,
+    OUTPUT_TOKENS,
     TAGS,
     VENDOR_TEMPLATES,
     VERSION,
@@ -228,42 +231,16 @@ def same_setting(observed: Any, expected: Any) -> bool:
     return type(observed) is type(expected) and observed == expected
 
 
-def slot_observation(slot: dict, message: str, tag: str, seed: int, manifest_params: dict) -> dict:
+def rendered_framing(slot: dict, message: str, tag: str) -> dict:
     prompt = slot.get("prompt", "")
     # Some native templates strip the outer LF. Match the entire visible review body.
     needle = message.rstrip("\n")
     if not needle or prompt.count(needle) != 1:
         raise StudyError("unbound_render")
     overhead = len(prompt.replace(needle, "", 1).encode())
-    if overhead > 2048 or slot.get("n_ctx") != 32768:
-        raise ModelFailure("renderer_budget_or_context")
-    params = slot.get("params")
-    # The draft length is a launch option. The manifest's temperature is overridden per call.
-    expected = {key: value for key, value in manifest_params.items() if key != "draft_num_predict"}
-    expected.update(seed=seed, temperature=0.7, n_predict=16384)
-    if not isinstance(params, dict) or expected.keys() - params.keys():
-        raise StudyError("missing_slot_parameter")
-    if any(not same_setting(params[key], value) for key, value in expected.items()):
-        raise ModelFailure("substituted_settings")
-    if "draft_num_predict" in manifest_params and "speculative.n_max" in params:
-        if not same_setting(params["speculative.n_max"], manifest_params["draft_num_predict"]):
-            raise StudyError("draft_parameter_mismatch")
-    allowed = (
-        "seed",
-        "temperature",
-        "n_predict",
-        "top_k",
-        "top_p",
-        "min_p",
-        "typical_p",
-        "presence_penalty",
-        "frequency_penalty",
-        "repeat_penalty",
-        "repeat_last_n",
-        "samplers",
-        "stop",
-        "speculative.n_max",
-    )
+    native_context = slot.get("n_ctx")
+    if type(native_context) is not int:
+        raise StudyError("missing_native_context")
     date = None
     effort = None
     if tag == TAGS[0]:
@@ -288,13 +265,53 @@ def slot_observation(slot: dict, message: str, tag: str, seed: int, manifest_par
     framing = prompt.replace(needle, "{user_message}", 1)
     if date:
         framing = framing.replace(date, "{rendered_date}", 1)
-    return {
+    observation = {
+        "render_state": "observed",
         "rendered_prompt_date": date,
         "rendered_reasoning_effort": effort,
         "serving_timezone": "UTC",
         "overhead_bytes": overhead,
         "rendered_framing_sha256": digest(framing.encode()),
-        "context": slot["n_ctx"],
+        "context": native_context,
+    }
+    if overhead > FRAMING_BYTES[tag]:
+        raise StudyError("renderer_framing_overflow", observation=observation)
+    if native_context != CONTEXT_TOKENS:
+        raise ModelFailure("renderer_context_mismatch", observation=observation)
+    return observation
+
+
+def slot_observation(slot: dict, message: str, tag: str, seed: int, manifest_params: dict) -> dict:
+    observation = rendered_framing(slot, message, tag)
+    params = slot.get("params")
+    # The draft length is a launch option. The manifest's temperature is overridden per call.
+    expected = {key: value for key, value in manifest_params.items() if key != "draft_num_predict"}
+    expected.update(seed=seed, temperature=0.7, n_predict=OUTPUT_TOKENS)
+    if not isinstance(params, dict) or expected.keys() - params.keys():
+        raise StudyError("missing_slot_parameter")
+    if any(not same_setting(params[key], value) for key, value in expected.items()):
+        raise ModelFailure("substituted_settings")
+    if "draft_num_predict" in manifest_params and "speculative.n_max" in params:
+        if not same_setting(params["speculative.n_max"], manifest_params["draft_num_predict"]):
+            raise StudyError("draft_parameter_mismatch")
+    allowed = (
+        "seed",
+        "temperature",
+        "n_predict",
+        "top_k",
+        "top_p",
+        "min_p",
+        "typical_p",
+        "presence_penalty",
+        "frequency_penalty",
+        "repeat_penalty",
+        "repeat_last_n",
+        "samplers",
+        "stop",
+        "speculative.n_max",
+    )
+    return {
+        **observation,
         "sampling": {key: val for key, val in params.items() if key in expected or key in allowed},
         "speculative": slot.get("speculative"),
     }
@@ -432,7 +449,7 @@ class Serving:
         if (
             model.get("name") != self.tag
             or model.get("digest", "").removeprefix("sha256:") != MANIFESTS[self.tag]
-            or model.get("context_length") != 32768
+            or model.get("context_length") != CONTEXT_TOKENS
         ):
             raise ModelFailure("loaded_identity_or_context")
         placement = subprocess.check_output(

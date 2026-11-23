@@ -84,6 +84,8 @@ def test_managed_server_environment_and_show(monkeypatch, tmp_path: Path) -> Non
 def synthetic_study(tmp_path, monkeypatch):
     experiment = study.Study.__new__(study.Study)
     experiment.records_root = tmp_path / "records"
+    experiment.a2_records = experiment.records_root / "a2-archive"
+    monkeypatch.setattr(study, "RETAINED_SMOKES", {})
     experiment.private_root = tmp_path / "private"
     experiment.out = experiment.records_root / "trial"
     experiment.root = ROOT
@@ -92,6 +94,75 @@ def synthetic_study(tmp_path, monkeypatch):
     monkeypatch.setattr(reviewer, "PROMPT_HASH", digest(experiment.prompt.encode()))
     experiment.store = experiment.exe = tmp_path / "unused"
     return experiment
+
+
+@pytest.mark.parametrize("primary_pass", [True, False])
+def test_a3_preserves_evidence_and_restarts_at_ministral_14b(tmp_path, monkeypatch, primary_pass):
+    assert set(study.RETAINED_SMOKES) == set(TAGS[:3])
+    experiment = synthetic_study(tmp_path, monkeypatch)
+    a2 = {"commit": protocol.A2_COMMIT}
+    a3 = {"commit": "fixture A3"}
+    monkeypatch.setattr(experiment, "guard", lambda scored: a3)
+
+    def write_result(root, i, pin, passed):
+        folder = root / "smoke" / str(i)
+        journal = protocol.Journal(folder)
+        journal.add("synthetic", "terminal", state="usable" if passed else "failed")
+        result = {
+            "tag": TAGS[i],
+            "passed": passed,
+            "code": pin,
+            "evidence_sha256": digest(compact(journal.events())),
+        }
+        path = folder / "outcome.json"
+        study.frozen_json(path, result)
+        return path
+
+    archive = [write_result(experiment.a2_records, i, a2, i in (0, 1, 4)) for i in range(5)]
+    pins = {tag: protocol.file_hash(archive[i]) for i, tag in enumerate(TAGS[:3])}
+    monkeypatch.setattr(study, "RETAINED_SMOKES", pins)
+    attempts = []
+
+    def observe_start(exe, store, tag):
+        attempts.append(tag)
+        raise StudyError("synthetic_pause")
+
+    monkeypatch.setattr(study, "Serving", observe_start)
+    with pytest.raises(StudyError, match="fallback_not_triggered"):
+        experiment.smoke(TAGS[4])
+    assert not attempts
+    with pytest.raises(StudyError, match="synthetic_pause"):
+        experiment.selection(True)
+    assert attempts == [TAGS[3]]
+    assert not (experiment.out / "selection.json").exists()
+    assert not (experiment.out / "smoke/2").exists()
+    current = write_result(experiment.out, 3, a3, primary_pass)
+    if not primary_pass:
+        with pytest.raises(StudyError, match="synthetic_pause"):
+            experiment.selection(True)
+        assert attempts == [TAGS[3], TAGS[4]]
+        write_result(experiment.out, 4, a3, False)
+    decision = experiment.selection(True)
+    assert decision["selected"] == (list(TAGS[:2]) + [TAGS[3]] if primary_pass else list(TAGS[:2]))
+    assert decision["smokes"][TAGS[2]]["code"] == a2
+    assert decision["smokes"][TAGS[3]]["code"] == a3
+    assert (experiment.out / "selection.json").exists() == primary_pass
+    if primary_pass:
+        assert experiment.selection(False) == decision
+        with pytest.raises(StudyError, match="fallback_not_triggered"):
+            experiment.smoke(TAGS[4])
+    current.write_bytes(archive[3].read_bytes())
+    with pytest.raises(StudyError, match="smoke_pin_changed"):
+        experiment.smoke(TAGS[3])
+    protocol.Journal(archive[0].parent).add("extra", "entry")
+    with pytest.raises(StudyError, match="smoke_record_changed"):
+        experiment.smoke(TAGS[0])
+    archive[1].write_bytes(archive[1].read_bytes() + b" ")
+    with pytest.raises(StudyError, match="smoke_record_changed"):
+        experiment.smoke(TAGS[1])
+    archive[2].unlink()
+    with pytest.raises(StudyError, match="missing_retained_smoke"):
+        experiment.smoke(TAGS[2])
 
 
 def test_smoke_entry_and_scored_orchestration_without_models(tmp_path: Path, monkeypatch) -> None:
@@ -195,6 +266,8 @@ def test_smoke_entry_and_scored_orchestration_without_models(tmp_path: Path, mon
         (TAGS[0], "invalid_descriptor", "invalid_descriptor"),
         (TAGS[1], "launched_layer_mismatch", "launched_layer_mismatch"),
         (TAGS[3], "ministral_compatibility_unobserved", "ministral_compatibility_unobserved"),
+        (TAGS[3], "framing_overflow", "renderer_framing_overflow"),
+        (TAGS[3], "missing_context", "missing_native_context"),
         (TAGS[2], "drafter_inactive", "drafter_inactive"),
         (TAGS[2], "draft_parameter_mismatch", "draft_parameter_mismatch"),
         (TAGS[2], "slot_draft_mismatch", "draft_parameter_mismatch"),
@@ -273,15 +346,23 @@ def test_instrumentation_pauses_selection_without_freezing(tmp_path, monkeypatch
         request = calls[-1]
         effort = "low" if case == "rendered_reasoning_effort" else "medium"
         header = (
-            "<|start|>system<|message|>Current date: 2026-11-22\nReasoning: " + effort + "\n<|end|>"
+            (
+                "<|start|>system<|message|>Current date: 2026-11-22\nReasoning: "
+                + effort
+                + "\n<|end|>"
+            )
+            if tag == TAGS[0]
+            else "native"
         )
+        if case == "framing_overflow":
+            header = "x" * (protocol.FRAMING_BYTES[tag] + 1)
         params = {"seed": request["seed"], "temperature": 0.7, "n_predict": 16384}
         if case == "missing_slot_parameter":
             del params["seed"]
         if case == "slot_draft_mismatch":
             params["speculative.n_max"] = 2
         slot = {
-            "n_ctx": 32768,
+            "n_ctx": None if case == "missing_context" else 32768,
             "prompt": header + request["messages"][0]["content"],
             "speculative": case != "drafter_inactive",
             "params": params,
@@ -319,4 +400,8 @@ def test_instrumentation_pauses_selection_without_freezing(tmp_path, monkeypatch
         assert ("dispatch" in [r["phase"] for r in rows]) == dispatched
         if case == "response_io":
             assert rows[-1]["server_prompt_tokens"] == 13
+        if case == "framing_overflow":
+            assert len(calls) == 1 and attempted[-1] == TAGS[3] and TAGS[4] not in attempted
+            assert rows[-1]["overhead_bytes"] > rows[-1]["framing_allowance_bytes"]
+            assert rows[-1]["context"] == 32768 and rows[-1]["render_state"] == "observed"
         assert "private fixture error details" not in json.dumps(rows)

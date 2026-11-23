@@ -16,9 +16,11 @@ from pathlib import Path
 from typing import Any, Final
 
 BASE = "7dad61cfa062973325a891e9d4b3be11bc124bc4"
+A2_COMMIT = "f710d6a02c27e9bf266b84e0ae854813978c9973"
 APPROVED_PREDECESSORS = (
     "973add17f80e0aed182805801f8531b3fdfe38ac",  # Original harness.
     "6276feb004dbfff9c5269cc13256ba17c9e337e6",  # A1.
+    A2_COMMIT,
 )
 A2_PATHS = frozenset(
     {
@@ -27,6 +29,12 @@ A2_PATHS = frozenset(
         "tests/test_study_identity.py",
     }
 )
+A3_PATHS = A2_PATHS | {
+    "scripts/integrity_study_reviewer.py",
+    "scripts/integrity_study_runtime.py",
+    "tests/test_study_reviewer.py",
+    "tests/test_study_run.py",
+}
 IDENTITY = "Hari Krishna Kancharla <162476937+hari-kancharla@users.noreply.github.com>"
 PACK = "6097ab361313654b8927e897dca212b91c80fbe382f1913d4c9f07ceb46cd49e"
 PARSER = "6542678080fcc8544dd4b65388768eb9ea623625835efd2e869289293ecf7072"
@@ -47,6 +55,18 @@ TAGS = (
     "ministral-3:14b-instruct-2512-q4_K_M",
     "ministral-3:8b-instruct-2512-q4_K_M",
 )
+CONTEXT_TOKENS = 32_768
+OUTPUT_TOKENS = 16_384
+# Native one-user, no-tools slot measurements in amendment A3, in frozen tag order.
+FRAMING_BYTES = dict(zip(TAGS, (303, 58, 66, 2458, 2457), strict=True))
+
+
+def user_byte_limit(tag: str) -> int:
+    if tag not in FRAMING_BYTES:
+        raise StudyError("unplanned_model_or_seed")
+    return min(14_336, CONTEXT_TOKENS - OUTPUT_TOKENS - FRAMING_BYTES[tag])
+
+
 MANIFESTS = dict(
     zip(
         TAGS,
@@ -110,7 +130,7 @@ HTTP_SECONDS = 900
 SUPERVISOR_SECONDS = 960
 ENVIRONMENT = {
     "OLLAMA_NO_CLOUD": "1",
-    "OLLAMA_CONTEXT_LENGTH": "32768",
+    "OLLAMA_CONTEXT_LENGTH": str(CONTEXT_TOKENS),
     "OLLAMA_NUM_PARALLEL": "1",
     "OLLAMA_MAX_LOADED_MODELS": "1",
     "OLLAMA_KV_CACHE_TYPE": "f16",
@@ -119,6 +139,10 @@ ENVIRONMENT = {
 
 class StudyError(Exception):
     """A short, fixed diagnostic suitable for the command adapter."""
+
+    def __init__(self, code: str, *, observation: dict[str, Any] | None = None) -> None:
+        super().__init__(code)
+        self.observation = observation or {}
 
 
 class ModelFailure(StudyError):
@@ -197,9 +221,13 @@ def check_commit(root: Path, new: str) -> list[str]:
         if identities_and_trailers != [IDENTITY, IDENTITY]:
             raise StudyError("identity_or_trailers")
 
-    amendment = _changed_paths(root, APPROVED_PREDECESSORS[-1], new)
-    if not amendment or not amendment.issubset(A2_PATHS):
-        raise StudyError("commit_scope")
+    for parent, tip, allowed in (
+        (chain[1], chain[2], A2_PATHS),
+        (chain[2], new, A3_PATHS),
+    ):
+        amendment = _changed_paths(root, parent, tip)
+        if not amendment or not amendment.issubset(allowed):
+            raise StudyError("commit_scope")
     cumulative = _changed_paths(root, BASE, new)
     if not cumulative or any(not path.startswith(("scripts/", "tests/")) for path in cumulative):
         raise StudyError("commit_scope")
@@ -235,6 +263,17 @@ def run_identity(root: Path, paper: Path, new: str, scored: bool) -> dict[str, A
         "commit": new,
         "base_commit": BASE,
         "commit_chain": chain,
+        "byte_budget": {
+            "context_tokens": CONTEXT_TOKENS,
+            "output_reserve_tokens": OUTPUT_TOKENS,
+            "models": {
+                tag: {
+                    "native_framing_bytes": FRAMING_BYTES[tag],
+                    "user_message_bytes": user_byte_limit(tag),
+                }
+                for tag in TAGS
+            },
+        },
         "parser": PARSER,
         "frozen": FROZEN,
         "pack": PACK if scored else None,
@@ -324,7 +363,13 @@ class Journal:
                 raise StudyError("duplicate_slot") from None
 
     def events(self) -> list[dict[str, Any]]:
-        with self.connection() as db:
+        return self.read_events(self.path)
+
+    @staticmethod
+    def read_events(path: Path) -> list[dict[str, Any]]:
+        with closing(
+            sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=15)
+        ) as db:
             return [
                 dict(seq=s, submission=i, phase=p, utc=t, **json.loads(d))
                 for s, i, p, t, d in db.execute("SELECT * FROM event ORDER BY seq")

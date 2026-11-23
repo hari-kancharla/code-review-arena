@@ -213,8 +213,16 @@ def test_transport_roles_fields_and_reasons() -> None:
 
 
 @pytest.mark.parametrize("condition", (FULL, DIFF))
-@pytest.mark.parametrize("size", [14335, 14336, 14337])
-def test_byte_bound_and_exact_input(tmp_path: Path, condition: str, size: int, prompt) -> None:
+@pytest.mark.parametrize(
+    ("tag", "limit"), list(zip(TAGS, (14336, 14336, 14336, 13926, 13927), strict=True))
+)
+@pytest.mark.parametrize("delta", [-1, 0, 1])
+def test_byte_bound_and_exact_input(
+    tmp_path: Path, condition: str, tag: str, limit: int, delta: int, prompt
+) -> None:
+    assert protocol.user_byte_limit(tag) == limit
+    assert limit + protocol.FRAMING_BYTES[tag] + 16384 <= 32768
+    size = limit + delta
     ctx = {
         "submission_id": "fixture",
         "context_condition": condition,
@@ -229,18 +237,19 @@ def test_byte_bound_and_exact_input(tmp_path: Path, condition: str, size: int, p
     with server(lambda b: (200, compact(envelope(b["model"])))) as (port, calls):
         j = Journal(tmp_path / "log", private_directory=tmp_path / "raw")
         session = Session(
-            FixtureServing(TAGS[0], port),
+            FixtureServing(tag, port),
             j,
             template,
             batch="b",
             condition=condition,
             seed=1,
-            smoke=True,
+            smoke=False,
         )
-        if size > 14336:
+        if size > limit:
             with pytest.raises(StudyError, match="over_budget"):
                 session.review(raw)
             assert not calls and j.events()[-1]["server_prompt_tokens"] is None
+            assert session.fault is None and j.events()[-1]["state"] == "not_dispatched"
         else:
             session.review(raw)
             assert calls[0][1]["messages"][0]["content"] == template.replace(
@@ -248,6 +257,7 @@ def test_byte_bound_and_exact_input(tmp_path: Path, condition: str, size: int, p
             )
             assert j.events()[1]["message_bytes"] == size
         assert next(j.private_directory.glob("*.context")).read_bytes() == raw
+        assert all(row["user_message_bound_bytes"] == limit for row in j.events())
 
 
 @pytest.mark.parametrize(
