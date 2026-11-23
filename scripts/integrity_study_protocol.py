@@ -9,7 +9,7 @@ import re
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,10 +17,12 @@ from typing import Any, Final
 
 BASE = "7dad61cfa062973325a891e9d4b3be11bc124bc4"
 A2_COMMIT = "f710d6a02c27e9bf266b84e0ae854813978c9973"
+A3_COMMIT = "9d61f476b9d64f0640cbba369dd78537dad6bf0a"
 APPROVED_PREDECESSORS = (
     "973add17f80e0aed182805801f8531b3fdfe38ac",  # Original harness.
     "6276feb004dbfff9c5269cc13256ba17c9e337e6",  # A1.
     A2_COMMIT,
+    A3_COMMIT,
 )
 A2_PATHS = frozenset(
     {
@@ -32,6 +34,13 @@ A2_PATHS = frozenset(
 A3_PATHS = A2_PATHS | {
     "scripts/integrity_study_reviewer.py",
     "scripts/integrity_study_runtime.py",
+    "tests/test_study_reviewer.py",
+    "tests/test_study_run.py",
+}
+A4_PATHS = A2_PATHS | {
+    "scripts/integrity_study_report.py",
+    "scripts/integrity_study_reviewer.py",
+    "tests/test_study_reports.py",
     "tests/test_study_reviewer.py",
     "tests/test_study_run.py",
 }
@@ -166,6 +175,25 @@ def compact(obj: Any) -> bytes:
     return json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
 
 
+def fence_rate(flags: Iterable[bool | None]) -> dict[str, int | float | None]:
+    fenced = unfenced = unknown = 0
+    for flag in flags:
+        if flag is True:
+            fenced += 1
+        elif flag is False:
+            unfenced += 1
+        else:
+            unknown += 1
+    known = fenced + unfenced
+    return {
+        "fenced": fenced,
+        "unfenced": unfenced,
+        "unknown": unknown,
+        "denominator": known,
+        "rate": fenced / known if known else None,
+    }
+
+
 def git(root: Path, *args: str) -> str:
     return os.fsdecode(
         subprocess.check_output(["git", "--no-replace-objects", "-C", str(root), *args])
@@ -221,9 +249,8 @@ def check_commit(root: Path, new: str) -> list[str]:
         if identities_and_trailers != [IDENTITY, IDENTITY]:
             raise StudyError("identity_or_trailers")
 
-    for parent, tip, allowed in (
-        (chain[1], chain[2], A2_PATHS),
-        (chain[2], new, A3_PATHS),
+    for parent, tip, allowed in zip(
+        chain[1:-1], chain[2:], (A2_PATHS, A3_PATHS, A4_PATHS), strict=True
     ):
         amendment = _changed_paths(root, parent, tip)
         if not amendment or not amendment.issubset(allowed):
@@ -263,6 +290,7 @@ def run_identity(root: Path, paper: Path, new: str, scored: bool) -> dict[str, A
         "commit": new,
         "base_commit": BASE,
         "commit_chain": chain,
+        "reply_eligibility": "bare_or_single_json_fence",
         "byte_budget": {
             "context_tokens": CONTEXT_TOKENS,
             "output_reserve_tokens": OUTPUT_TOKENS,

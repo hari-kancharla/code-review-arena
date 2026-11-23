@@ -96,13 +96,19 @@ def synthetic_study(tmp_path, monkeypatch):
     return experiment
 
 
-@pytest.mark.parametrize("primary_pass", [True, False])
-def test_a3_preserves_evidence_and_restarts_at_ministral_14b(tmp_path, monkeypatch, primary_pass):
-    assert set(study.RETAINED_SMOKES) == set(TAGS[:3])
+@pytest.mark.parametrize(
+    ("gemma_pass", "primary_pass", "fallback_pass"),
+    [(True, True, None), (True, False, False), (False, False, True), (False, False, False)],
+)
+def test_a4_preserves_passes_and_retests_drops(
+    tmp_path, monkeypatch, gemma_pass, primary_pass, fallback_pass
+):
+    assert set(study.RETAINED_SMOKES) == set(TAGS[:2])
     experiment = synthetic_study(tmp_path, monkeypatch)
     a2 = {"commit": protocol.A2_COMMIT}
-    a3 = {"commit": "fixture A3"}
-    monkeypatch.setattr(experiment, "guard", lambda scored: a3)
+    a3 = {"commit": protocol.A3_COMMIT}
+    a4 = {"commit": "fixture A4"}
+    monkeypatch.setattr(experiment, "guard", lambda scored: a4)
 
     def write_result(root, i, pin, passed):
         folder = root / "smoke" / str(i)
@@ -118,8 +124,9 @@ def test_a3_preserves_evidence_and_restarts_at_ministral_14b(tmp_path, monkeypat
         study.frozen_json(path, result)
         return path
 
-    archive = [write_result(experiment.a2_records, i, a2, i in (0, 1, 4)) for i in range(5)]
-    pins = {tag: protocol.file_hash(archive[i]) for i, tag in enumerate(TAGS[:3])}
+    archive = [write_result(experiment.a2_records, i, a2, i < 2) for i in range(3)]
+    old_ministral = write_result(tmp_path / "a3-archive", 3, a3, False)
+    pins = {tag: protocol.file_hash(archive[i]) for i, tag in enumerate(TAGS[:2])}
     monkeypatch.setattr(study, "RETAINED_SMOKES", pins)
     attempts = []
 
@@ -133,36 +140,59 @@ def test_a3_preserves_evidence_and_restarts_at_ministral_14b(tmp_path, monkeypat
     assert not attempts
     with pytest.raises(StudyError, match="synthetic_pause"):
         experiment.selection(True)
-    assert attempts == [TAGS[3]]
+    assert attempts == [TAGS[2]]
     assert not (experiment.out / "selection.json").exists()
-    assert not (experiment.out / "smoke/2").exists()
-    current = write_result(experiment.out, 3, a3, primary_pass)
+    write_result(experiment.out, 2, a4, gemma_pass)
+    with pytest.raises(StudyError, match="synthetic_pause"):
+        experiment.selection(True)
+    assert attempts == list(TAGS[2:4])
+    current = write_result(experiment.out, 3, a4, primary_pass)
     if not primary_pass:
         with pytest.raises(StudyError, match="synthetic_pause"):
             experiment.selection(True)
-        assert attempts == [TAGS[3], TAGS[4]]
-        write_result(experiment.out, 4, a3, False)
+        assert attempts == list(TAGS[2:])
+        write_result(experiment.out, 4, a4, fallback_pass)
     decision = experiment.selection(True)
-    assert decision["selected"] == (list(TAGS[:2]) + [TAGS[3]] if primary_pass else list(TAGS[:2]))
-    assert decision["smokes"][TAGS[2]]["code"] == a2
-    assert decision["smokes"][TAGS[3]]["code"] == a3
-    assert (experiment.out / "selection.json").exists() == primary_pass
+    expected = list(TAGS[:2])
+    if gemma_pass:
+        expected.append(TAGS[2])
     if primary_pass:
+        expected.append(TAGS[3])
+    elif fallback_pass:
+        expected.append(TAGS[4])
+    assert decision["selected"] == expected
+    assert decision["smokes"][TAGS[0]]["code"] == a2
+    assert decision["smokes"][TAGS[1]]["code"] == a2
+    assert decision["smokes"][TAGS[2]]["code"] == a4
+    assert decision["smokes"][TAGS[3]]["code"] == a4
+    assert (experiment.out / "selection.json").exists() == (len(expected) >= 3)
+    if len(expected) >= 3:
         assert experiment.selection(False) == decision
+    if primary_pass:
         with pytest.raises(StudyError, match="fallback_not_triggered"):
             experiment.smoke(TAGS[4])
-    current.write_bytes(archive[3].read_bytes())
+    current.write_bytes(old_ministral.read_bytes())
     with pytest.raises(StudyError, match="smoke_pin_changed"):
-        experiment.smoke(TAGS[3])
+        experiment.smoke(TAGS[4])
     protocol.Journal(archive[0].parent).add("extra", "entry")
     with pytest.raises(StudyError, match="smoke_record_changed"):
         experiment.smoke(TAGS[0])
     archive[1].write_bytes(archive[1].read_bytes() + b" ")
     with pytest.raises(StudyError, match="smoke_record_changed"):
         experiment.smoke(TAGS[1])
-    archive[2].unlink()
+    archive[1].unlink()
     with pytest.raises(StudyError, match="missing_retained_smoke"):
-        experiment.smoke(TAGS[2])
+        experiment.smoke(TAGS[1])
+
+
+@pytest.mark.parametrize("commit", [protocol.A2_COMMIT, protocol.A3_COMMIT])
+def test_a4_keeps_historical_smoke_directories_read_only(tmp_path, monkeypatch, commit):
+    worktree = tmp_path / "fixture-paper-base"
+    monkeypatch.setattr(study, "__file__", str(worktree / "scripts" / "integrity_study.py"))
+    old = tmp_path / "fixture" / "paper" / "runs" / f"local-reviewer-{commit[:7]}"
+    with pytest.raises(StudyError, match="previous_smoke_directory_is_read_only"):
+        study.Study(SimpleNamespace(records=old / "child"))
+    assert not old.exists()
 
 
 def test_smoke_entry_and_scored_orchestration_without_models(tmp_path: Path, monkeypatch) -> None:
@@ -194,6 +224,8 @@ def test_smoke_entry_and_scored_orchestration_without_models(tmp_path: Path, mon
             }
             if self.tag in TAGS[:2]:
                 msg["reasoning"] = "private fixture"
+            else:
+                msg["content"] = f"```json\n{msg['content']}\n```"
             return 200, compact(
                 {"model": self.tag, "choices": [{"finish_reason": "stop", "message": msg}]}
             )
@@ -221,6 +253,7 @@ def test_smoke_entry_and_scored_orchestration_without_models(tmp_path: Path, mon
     monkeypatch.setattr(study, "catalog", no_pack)
     selection = experiment.selection(True)
     assert selection["selected"] == list(TAGS[:4]) and guards and not any(guards)
+    assert [selection["smokes"][tag]["fence_rate"]["rate"] for tag in TAGS[:4]] == [0, 0, 1, 1]
     assert len(calls) == 12 and all(
         "Synthetic instructions" in b["messages"][0]["content"] for b in calls
     )

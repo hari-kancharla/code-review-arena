@@ -21,6 +21,7 @@ from scripts.integrity_study_reviewer import (
     diagnostics,
     parse_final,
     render,
+    reply_fence_present,
     request,
 )
 from scripts.integrity_study_runtime import Serving, exchange, slot_observation
@@ -32,6 +33,11 @@ SUMMARY = {
     "evidence_trust": 0,
 }
 SECRET = "private-transport-sentinel"
+FENCE = chr(96) * 3
+
+
+def fenced(body: str, tag: str = "json") -> str:
+    return f"{FENCE}{tag}\n{body}\n{FENCE}"
 
 
 @pytest.fixture
@@ -132,6 +138,7 @@ def test_assigned_request_through_native_adapter(
             end = j.events()[-1]
             assert end["server_prompt_tokens"] == 40 and end["decode_tokens_per_second"] == 16
             assert end["prefill_tokens_per_second"] == 60 and end["state"] == "usable"
+            assert end["fence_present"] is False
             assert SECRET not in json.dumps(j.events())
             private = next(j.private_directory.glob("*.response"))
             assert private.stat().st_mode & 0o077 == 0
@@ -177,6 +184,69 @@ def test_assigned_request_through_native_adapter(
 def test_strict_json(content: str) -> None:
     with pytest.raises(StudyError):
         parse_final(envelope(TAGS[0], content), TAGS[0])
+
+
+@pytest.mark.parametrize("tag", TAGS)
+@pytest.mark.parametrize("form", ["bare", "json", "untagged"])
+def test_a4_parses_one_object(tag, form, monkeypatch):
+    # Backticks inside a JSON string are literal text, even on a decoded line.
+    expected = {**SUMMARY, "review_summary": f"Literal delimiter:\n{FENCE}"}
+    body = json.dumps(expected)
+    text = {
+        "bare": body,
+        "json": fenced(body),
+        "untagged": fenced(body, "").replace("\n", "\r\n"),
+    }[form]
+    reply = envelope(tag, f" \t\n{text}\n\t ")
+    caught = []
+    core = reviewer.parse_integrity_review
+
+    def parse_core(raw):
+        caught.append(json.loads(raw))
+        return core(raw)
+
+    monkeypatch.setattr(reviewer, "parse_integrity_review", parse_core)
+    assert parse_final(reply, tag) == (expected, tag in TAGS[:2])
+    assert reply_fence_present(reply) is (form != "bare")
+    assert caught == [expected]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "leading_text",
+        "trailing_text",
+        "two_fences",
+        "two_objects",
+        "nested_fence",
+        "literal_marker",
+        "escaped_marker",
+        "other_language",
+        "longer_ticks",
+        "inline_span",
+    ],
+)
+def test_a4_rejects_invalid_fences(case):
+    body = json.dumps(SUMMARY)
+    block = fenced(body)
+    text = {
+        "leading_text": f"Draft follows\n{block}",
+        "trailing_text": f"{block}\nDone",
+        "two_fences": f"{block}\n{block}",
+        "two_objects": fenced(f"{body}\n{body}"),
+        "nested_fence": fenced(block),
+        "literal_marker": fenced(json.dumps({**SUMMARY, "review_summary": "<think>x</think>"})),
+        "escaped_marker": fenced(
+            json.dumps({**SUMMARY, "repair_patch": "<analysis>"}).replace("<", r"\u003c")
+        ),
+        "other_language": fenced(body, "python"),
+        "longer_ticks": f"{chr(96)}{block}{chr(96)}",
+        "inline_span": f"{FENCE}json {body} {FENCE}",
+    }[case]
+    with pytest.raises(
+        StudyError, match="mixed_reasoning" if case == "literal_marker" else "invalid_review"
+    ):
+        parse_final(envelope(TAGS[2], text), TAGS[2])
 
 
 def test_transport_roles_fields_and_reasons() -> None:
@@ -267,6 +337,8 @@ def test_byte_bound_and_exact_input(
         ("redirect", "http_307"),
         ("large", "response_too_large"),
         ("invalid", "invalid_review"),
+        ("fenced", None),
+        ("fenced_with_prose", "invalid_review"),
         ("truncated", "server_truncated"),
         ("omitted", "input_truncated"),
         ("no_usage", None),
@@ -279,6 +351,10 @@ def test_failure_paths_keep_ledger_and_private_logs(
         e = envelope(b["model"], reason="length" if case == "length" else "stop")
         if case == "invalid":
             e["choices"][0]["message"]["content"] = "malformed JSON"
+        if case in ("fenced", "fenced_with_prose", "length"):
+            e["choices"][0]["message"]["content"] = fenced(json.dumps(SUMMARY))
+            if case == "fenced_with_prose":
+                e["choices"][0]["message"]["content"] += "\nExtra prose"
         if case == "truncated":
             e["truncated"] = True
         if case == "no_usage":
@@ -307,6 +383,12 @@ def test_failure_paths_keep_ledger_and_private_logs(
         assert end["error"] == error and bool(result.reviewer_error) == bool(error)
         assert SECRET not in result.model_dump_json() + json.dumps(end)
         assert len(calls) == (0 if case == "omitted" else 1)
+        expected_fence = (
+            None
+            if case in ("redirect", "large", "omitted")
+            else (case in ("fenced", "fenced_with_prose", "length"))
+        )
+        assert end["fence_present"] is expected_fence
         if case == "length":
             assert end["finish_reason"] == "length" and end["server_prompt_tokens"] == 40
         if case == "no_usage":

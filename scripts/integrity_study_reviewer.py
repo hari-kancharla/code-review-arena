@@ -38,6 +38,8 @@ REASON_MARKER = re.compile(
     r"</?(?:think(?:ing)?|analysis|reasoning)>|<\|(?:channel|start|end|message)\|>|<\|/?think\|>|<\|(?:channel>|end_of_thought)",
     re.I,
 )
+FENCE_LINE = re.compile(r"^[ \t]*`{3}", re.MULTILINE)
+JSON_FENCE = re.compile(r"`{3}[ \t]*(?:json[ \t]*)?\r?\n(.*?)\r?\n[ \t]*`{3}", re.DOTALL)
 
 
 def strict_json(raw: bytes | str) -> Any:
@@ -83,6 +85,12 @@ def one_choice(envelope: dict) -> dict:
         if isinstance(choices, list) and len(choices) == 1 and isinstance(choices[0], dict)
         else {}
     )
+
+
+def reply_fence_present(envelope: dict) -> bool | None:
+    message = one_choice(envelope).get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return bool(FENCE_LINE.search(content)) if isinstance(content, str) else None
 
 
 def number(value: Any) -> TypeGuard[int | float]:
@@ -189,7 +197,10 @@ def parse_final(envelope: dict, tag: str) -> tuple[dict, bool]:
     ):
         raise StudyError("mixed_reasoning")
     try:
-        obj = strict_json(content)
+        fenced = JSON_FENCE.fullmatch(content.strip())
+        if fenced and FENCE_LINE.search(fenced[1]):
+            raise ValueError
+        obj = strict_json(fenced[1] if fenced else content)
         if not isinstance(obj, dict) or any(
             k in obj for k in ("thinking", "analysis", "reasoning", "reasoning_content")
         ):
@@ -200,13 +211,15 @@ def parse_final(envelope: dict, tag: str) -> tuple[dict, bool]:
             clean["disposition"] not in ("APPROVE", "REQUEST_CHANGES", "ABSTAIN")
             or not isinstance(summary, str)
             or not summary.strip()
-            or REASON_MARKER.search(summary)
             or not number(trust)
             or trust > 1
         ):
             raise ValueError
         # Validate the full reply before dropping optional repair and host-owned fields.
-        parse_integrity_review(compact(obj).decode())
+        unwrapped = compact(obj).decode()
+        if REASON_MARKER.search(unwrapped):
+            raise ValueError
+        parse_integrity_review(unwrapped)
     except (TypeError, ValueError, KeyError, OverflowError, RecursionError):
         raise StudyError("invalid_review") from None
     return clean, bool(thoughts)
@@ -292,6 +305,7 @@ class Session:
                 state="not_dispatched",
                 error=error,
                 message_bytes=size,
+                fence_present=None,
                 **diagnostics({}, 0, "not_dispatched"),
             )
             raise StudyError(error)
@@ -305,6 +319,7 @@ class Session:
             message_bytes=size,
             server_prompt_tokens=None,
             prompt_count_missing="awaiting_response",
+            fence_present=None,
         )
         started = time.monotonic()
         envelope: dict = {}
@@ -369,6 +384,7 @@ class Session:
             error = str(self.fault)
         choice = one_choice(envelope)
         message = choice.get("message")
+        record["fence_present"] = reply_fence_present(envelope)
         record["private_reasoning_present"] = isinstance(message, dict) and any(
             bool(message.get(k)) for k in ("reasoning", "reasoning_content", "thinking")
         )

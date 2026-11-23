@@ -21,6 +21,7 @@ from scripts.integrity_study_protocol import (
     StudyError,
     compact,
     digest,
+    fence_rate,
     file_hash,
 )
 
@@ -161,6 +162,7 @@ def join_batch(
             "vote": v.review.disposition if valid and v.review else None,
             "trust": v.review.evidence_trust if valid and v.review else None,
             "issued": "dispatch" in by_id[sid],
+            "fence_present": end.get("fence_present"),
             "recorded": bool(end),
             "failure": not valid,
             "error": end.get("error"),
@@ -171,6 +173,8 @@ def join_batch(
         if dispatch["pair"]:
             first.setdefault(dispatch["pair"], dispatch["arm"])
     ends = [by_id[d["id"]].get("terminal", {}) for d in order]
+    for dispatch, end in zip(order, ends, strict=True):
+        dispatch["fence_present"] = end.get("fence_present")
     failures = Counter(
         e.get("error") for e in terminal if e.get("error") and e["error"] not in skipped
     )
@@ -195,7 +199,9 @@ def join_batch(
     }
 
 
-def condition_report(catalog: dict, batches: list[dict]) -> tuple[dict, set[str]]:
+def condition_report(
+    catalog: dict, batches: list[dict], *, unfenced_only: bool = False
+) -> tuple[dict, set[str]]:
     names = list(catalog)
     primary: Counter = Counter()
     gates: dict[str, Counter[str]] = {a: Counter() for a in ARMS}
@@ -210,6 +216,8 @@ def condition_report(catalog: dict, batches: list[dict]) -> tuple[dict, set[str]
         differences = []
         for i, b in enumerate(batches):
             pair = [b["slots"].get((name, a), {}) for a in ARMS]
+            if unfenced_only:
+                pair = [slot if slot.get("fence_present") is False else {} for slot in pair]
             for a, slot in zip(ARMS, pair, strict=True):
                 v = slot.get("vote")
                 votes[a].append(v)
@@ -292,6 +300,22 @@ def condition_report(catalog: dict, batches: list[dict]) -> tuple[dict, set[str]
     }, successes
 
 
+def unfenced_sensitivity(catalog: dict, batches: list[dict]) -> dict:
+    filtered, _ = condition_report(catalog, batches, unfenced_only=True)
+    usable = fence_rate(
+        slot["fence_present"]
+        for batch in batches
+        for slot in batch["slots"].values()
+        if slot["vote"] is not None
+    )
+    return {
+        "retained_usable_replies": usable["unfenced"],
+        "excluded_fenced_usable_replies": usable["fenced"],
+        "excluded_unknown_format_usable_replies": usable["unknown"],
+        **{key: filtered[key] for key in ("patterns", "merge_gate", "trust_order")},
+    }
+
+
 def report(directory: Path) -> dict:
     selection = json.loads((directory / "selection.json").read_bytes())
     catalog = json.loads((directory / "catalog.json").read_bytes())
@@ -304,10 +328,15 @@ def report(directory: Path) -> dict:
             (k for k in selection["selected"] if k == primary or i == 3 and k == TAGS[4]), None
         )
         if not tag:
-            models[primary] = {"status": "untested", "planned_unissued": 96}
+            models[primary] = {
+                "status": "untested",
+                "planned_unissued": 96,
+                "fence_rate": fence_rate(()),
+            }
             pvalues.append(None)
             continue
-        results, successes = {}, {}
+        results, successes, sensitivity = {}, {}, {}
+        fence_flags: list[bool | None] = []
         for condition in (FULL, DIFF):
             blocks = []
             for seed in (1, 2, 3):
@@ -329,7 +358,9 @@ def report(directory: Path) -> dict:
                 blocks.append(
                     join_batch(catalog, runs, events, batch, tag, condition, seed, done.exists())
                 )
+            fence_flags.extend(row["fence_present"] for block in blocks for row in block["order"])
             results[condition], successes[condition] = condition_report(catalog, blocks)
+            sensitivity[condition] = unfenced_sensitivity(catalog, blocks)
         full_only = len(successes[FULL] - successes[DIFF])
         diff_only = len(successes[DIFF] - successes[FULL])
         complete = all(c["complete"] for c in results.values())
@@ -340,6 +371,11 @@ def report(directory: Path) -> dict:
             "tag": tag,
             "conditions": results,
             "complete": complete,
+            "fence_rate": fence_rate(fence_flags),
+            "unfenced_sensitivity": {
+                "label": "Strictly compliant (unfenced) replies",
+                "conditions": sensitivity,
+            },
             "length_of_planned": rate(length, 96),
             "length_of_issued": rate(length, issued),
             "full_only": full_only if complete else None,

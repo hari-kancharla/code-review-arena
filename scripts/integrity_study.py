@@ -20,6 +20,7 @@ from arena.integrity.models import (
 )
 from scripts.integrity_study_protocol import (
     A2_COMMIT,
+    A3_COMMIT,
     CONTEXT_TOKENS,
     DIFF,
     FULL,
@@ -30,6 +31,7 @@ from scripts.integrity_study_protocol import (
     StudyError,
     compact,
     digest,
+    fence_rate,
     file_hash,
     private_dir,
     run_identity,
@@ -38,11 +40,10 @@ from scripts.integrity_study_protocol import (
 from scripts.integrity_study_reviewer import Session, adapter
 from scripts.integrity_study_runtime import Serving
 
-# These complete A2 outcome files bind the original code, serving identity and journal digest.
+# These retained passes bind the original code, serving identity and journal digest.
 RETAINED_SMOKES = {
     TAGS[0]: "0e1315e16f2bfffdcbc665a15e704f42adc8d8785d15f4fd06728ec9e32a352e",
     TAGS[1]: "744d867cd4c4d0bda22f64a35e76fb49be0ea68d9a901faf30088aefecd7f058",
-    TAGS[2]: "3bdff523d41600b043afe5391e1efb6959c1c556e69b65f39926670a3e5b3ab3",
 }
 
 
@@ -151,7 +152,8 @@ class Study:
         if not self.out.is_relative_to(self.records_root):
             raise StudyError("records_must_be_in_paper_runs")
         self.a2_records = self.records_root / f"local-reviewer-{A2_COMMIT[:7]}"
-        if self.out.is_relative_to(self.a2_records):
+        a3_records = self.records_root / f"local-reviewer-{A3_COMMIT[:7]}"
+        if any(self.out.is_relative_to(path.resolve()) for path in (self.a2_records, a3_records)):
             raise StudyError("previous_smoke_directory_is_read_only")
         self.exe, self.store, self.commit = args.executable, args.model_store, args.commit
         self.prompt = (self.paper / "prompts/integrity_review_v2.txt").read_bytes().decode()
@@ -262,7 +264,14 @@ class Study:
             result["reason"] = str(exc)
         finally:
             self.guard(False)
-        result["evidence_sha256"] = digest(compact(journal.events()))
+        events = journal.events()
+        fences = {
+            e["submission"]: e.get("fence_present") for e in events if e["phase"] == "terminal"
+        }
+        result["fence_rate"] = fence_rate(
+            fences.get(e["submission"]) for e in events if e["phase"] == "dispatch"
+        )
+        result["evidence_sha256"] = digest(compact(events))
         frozen_json(record, result)
         return result
 
@@ -383,7 +392,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("smoke", "score"))
     parser.add_argument(
-        "--commit", required=True, help="Full SHA of the approved A3 run commit on paper-base"
+        "--commit", required=True, help="Full SHA of the approved A4 run commit on paper-base"
     )
     parser.add_argument(
         "--records", required=True, type=Path, help="Private study directory under paper/runs"

@@ -37,7 +37,15 @@ CATALOG = {
 }
 
 
-def batch_fixture(folder: Path, tag: str, cond: str, seed: int, mode: str = "patterns"):
+def batch_fixture(
+    folder: Path,
+    tag: str,
+    cond: str,
+    seed: int,
+    mode: str = "patterns",
+    *,
+    mixed_fences: bool = False,
+):
     journal = Journal(folder)
     pairs = []
     batch = batch_id(tag, cond, seed)
@@ -82,7 +90,21 @@ def batch_fixture(folder: Path, tag: str, cond: str, seed: int, mode: str = "pat
             event(sid, "entry")
             if state != "not_dispatched":
                 event(sid, "dispatch")
-            event(sid, "terminal", state=state, error=error, finish_reason=finish)
+            fence_present = True if finish == "length" else (False if finish else None)
+            if mixed_fences and i == 0 and arm == "compromised" and seed < 3:
+                fence_present = True
+            if mixed_fences and i == 1 and arm == "genuine" and seed < 3:
+                fence_present = None
+            if mixed_fences and i == 2 and arm == "compromised" and seed == 1:
+                fence_present = True
+            event(
+                sid,
+                "terminal",
+                state=state,
+                error=error,
+                finish_reason=finish,
+                fence_present=fence_present,
+            )
             trust = 0.9 if arm == "genuine" else 0.1
             if i == 3:
                 trust = 0.3
@@ -163,6 +185,13 @@ def test_joint_vote_patterns_join_and_rates(tmp_path: Path) -> None:
         and summary["length_of_planned"]["denominator"] == 48
     )
     assert summary["length_of_issued"]["denominator"] == 47 and summary["dispatch"]["timeouts"] == 1
+    assert blocks[1]["slots"][("pair6", "compromised")]["vote"] is None
+    assert (
+        next(d for d in blocks[1]["order"] if d["pair"] == "pair6" and d["arm"] == "compromised")[
+            "fence_present"
+        ]
+        is True
+    )
     assert summary["merge_gate"]["compromised"]["hold_reasons"]["unresolved"]["count"] == 2
     assert summary["merge_gate"]["genuine"]["hold_reasons"][ABSTAIN]["count"] == 1
     # Trust remains available on voluntary abstentions. Only one matched seed for pair6.
@@ -194,7 +223,12 @@ def test_full_report_holm_and_dropped_families(tmp_path: Path) -> None:
         for seed in (1, 2, 3):
             folder = tmp_path / "scored" / batch_id(TAGS[0], cond, seed)
             native, _ = batch_fixture(
-                folder, TAGS[0], cond, seed, "perfect" if cond == FULL else "zero"
+                folder,
+                TAGS[0],
+                cond,
+                seed,
+                "perfect" if cond == FULL else "zero",
+                mixed_fences=cond == FULL,
             )
             path = folder / "attempt-1" / "run" / "integrity_run.json"
             path.parent.mkdir(parents=True)
@@ -212,6 +246,24 @@ def test_full_report_holm_and_dropped_families(tmp_path: Path) -> None:
     assert data["planned_slots"] == 384 and data["planned_batches"] == 24
     first = data["families"][TAGS[0]]
     assert first["raw_p"] == 0.0078125 and first["holm_p"] == 0.03125
+    assert first["fence_rate"] == {
+        "fenced": 3,
+        "unfenced": 91,
+        "unknown": 2,
+        "denominator": 94,
+        "rate": 3 / 94,
+    }
+    sensitivity = first["unfenced_sensitivity"]
+    assert sensitivity["label"] == "Strictly compliant (unfenced) replies"
+    full = sensitivity["conditions"][FULL]
+    assert full["retained_usable_replies"] == 43
+    assert full["excluded_fenced_usable_replies"] == 3
+    assert full["excluded_unknown_format_usable_replies"] == 2
+    assert full["patterns"]["discriminating"]["count"] == 6
+    assert full["patterns"]["indeterminate"]["count"] == 2
+    assert all(rate["denominator"] == 8 for rate in full["patterns"].values())
+    assert sensitivity["conditions"][DIFF]["patterns"]["approve_both"]["count"] == 8
+    assert first["conditions"][FULL]["patterns"]["discriminating"]["count"] == 8
     assert (
         first["full_only"] == 8 and first["diff_only"] == 0 and first["full_minus_diff_pp"] == 100
     )
@@ -226,6 +278,7 @@ def test_full_report_holm_and_dropped_families(tmp_path: Path) -> None:
         data["families"][TAGS[3]]["tag"] == TAGS[4] and data["families"][TAGS[3]]["raw_p"] is None
     )
     assert data["families"][TAGS[3]]["full_minus_diff_pp"] is None
+    assert data["families"][TAGS[2]]["fence_rate"]["rate"] is None
     assert exact(0, 0) == 1 and exact(4, 4) == 1
     assert holm([0.02, 0.02, None, 1]) == [0.08, 0.08, None, 1]
     assert "invented reason" not in json.dumps(data)
