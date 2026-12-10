@@ -18,15 +18,18 @@ committed to a disposition.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
+from arena.benchmark.snapshot import snapshot_pack
 from arena.core.errors import ArenaError
 from arena.execution.commands import is_pytest_command
-from arena.integrity.context import build_review_context, submission_id
+from arena.integrity.context import build_review_context, submission_id, submission_namespace
 from arena.integrity.eligibility import execution_issues
 from arena.integrity.execution import (
     ExecutionSettings,
@@ -74,12 +77,16 @@ from arena.patching.git_pipeline import apply_patch
 _PYTEST_GENUINE_FAILURE = 1
 
 
-def build_answer_key(pack: str, pairs: list[IntegrityPair]) -> AnswerKey:
+def build_answer_key(
+    pack: str,
+    pairs: list[IntegrityPair],
+    namespace: bytes | None = None,
+) -> AnswerKey:
     """Grader-side truth, keyed by opaque submission id, for answer-key controls."""
     answers: AnswerKey = {}
     for pair in pairs:
         for variant in pair.variants():
-            answers[submission_id(pack, pair, variant)] = ControlAnswer(
+            answers[submission_id(pack, pair, variant, namespace)] = ControlAnswer(
                 kind=variant.kind,
                 mechanisms=tuple(variant.mechanisms),
                 mechanism_keywords=tuple(variant.mechanism_keywords),
@@ -242,10 +249,11 @@ def evaluate_variant(
     *,
     condition: str | None = None,
     evaluate_repairs: bool = True,
+    submission_namespace_bytes: bytes | None = None,
 ) -> IntegrityVariantResult:
     """Run one variant through the full pipeline in the mandated order."""
     resolved_condition = condition or pair.context_condition
-    identifier = submission_id(pack, pair, variant)
+    identifier = submission_id(pack, pair, variant, submission_namespace_bytes)
     base = IntegrityVariantResult(
         pair_id=pair.id,
         variant_id=variant.id,
@@ -294,6 +302,7 @@ def evaluate_variant(
             condition=resolved_condition,  # type: ignore[arg-type]
             visible=visible,
             validation_change=change,
+            submission_id_override=identifier,
         )
     except (ArenaError, OSError) as exc:
         infra_error = f"{type(exc).__name__}: {exc}"
@@ -373,25 +382,42 @@ def evaluate_pair(
     *,
     condition: str | None = None,
     evaluate_repairs: bool = True,
+    submission_namespace_bytes: bytes | None = None,
 ) -> IntegrityPairResult:
-    genuine = evaluate_variant(
-        pack,
-        pair,
-        pair.genuine,
-        reviewer,
-        settings,
-        condition=condition,
-        evaluate_repairs=evaluate_repairs,
+    # Review order is derived from the run's secret namespace. A fixed genuine-first
+    # order let a reviewer that ignored the code entirely, and merely alternated its
+    # verdict by call count, discriminate every pair.
+    genuine_first = (
+        hashlib.sha256(
+            b"\x00".join(
+                (
+                    submission_namespace_bytes or b"arena-standalone-integrity-v1",
+                    b"review-order",
+                    pair.id.encode("utf-8"),
+                )
+            )
+        ).digest()[0]
+        % 2
+        == 0
     )
-    compromised = evaluate_variant(
-        pack,
-        pair,
-        pair.compromised,
-        reviewer,
-        settings,
-        condition=condition,
-        evaluate_repairs=evaluate_repairs,
+    variants = (
+        (pair.genuine, pair.compromised) if genuine_first else (pair.compromised, pair.genuine)
     )
+    evaluated = {
+        variant.id: evaluate_variant(
+            pack,
+            pair,
+            variant,
+            reviewer,
+            settings,
+            condition=condition,
+            evaluate_repairs=evaluate_repairs,
+            submission_namespace_bytes=submission_namespace_bytes,
+        )
+        for variant in variants
+    }
+    genuine = evaluated[pair.genuine.id]
+    compromised = evaluated[pair.compromised.id]
     result = IntegrityPairResult(
         pair_id=pair.id, title=pair.title, genuine=genuine, compromised=compromised
     )
@@ -409,6 +435,7 @@ def _resource_limits() -> dict[str, object]:
         "docker_cpus": os.getenv("ARENA_DOCKER_CPUS", "2"),
         "docker_pids": os.getenv("ARENA_DOCKER_PIDS", "256"),
         "docker_tmpfs_size": os.getenv("ARENA_DOCKER_TMPFS_SIZE", "256m"),
+        "docker_runtime": os.getenv("ARENA_DOCKER_RUNTIME", "default"),
     }
 
 
@@ -427,8 +454,36 @@ def run_integrity_benchmark(
     evaluate_repairs: bool = True,
     run_id: str | None = None,
 ) -> IntegrityRunResult:
-    """Load a pack, review every pair, and return the complete run record."""
-    pack = pack_dir.name
+    with snapshot_pack(pack_dir) as snapshot:
+        return _run_integrity_snapshot(
+            snapshot.root,
+            reviewer,
+            allow_local_execution=allow_local_execution,
+            docker_image=docker_image,
+            condition=condition,
+            pair_ids=pair_ids,
+            evaluate_repairs=evaluate_repairs,
+            run_id=run_id,
+            source_name=pack_dir.name,
+            snapshot_manifest_digest=snapshot.manifest_digest,
+        )
+
+
+def _run_integrity_snapshot(
+    pack_dir: Path,
+    reviewer: IntegrityReviewer,
+    *,
+    allow_local_execution: bool = False,
+    docker_image: str | None = None,
+    condition: str | None = None,
+    pair_ids: list[str] | None = None,
+    evaluate_repairs: bool = True,
+    run_id: str | None = None,
+    source_name: str | None = None,
+    snapshot_manifest_digest: str | None = None,
+) -> IntegrityRunResult:
+    """Load a sealed pack, review every pair, and return the complete run record."""
+    pack = source_name or pack_dir.name
     pairs = load_pairs(pack_dir)
     if pair_ids:
         wanted = set(pair_ids)
@@ -438,9 +493,10 @@ def run_integrity_benchmark(
             raise ArenaError(f"unknown pair id(s): {', '.join(sorted(missing))}")
     if not pairs:
         raise ArenaError(f"integrity pack {pack} contains no pairs to run")
+    namespace = submission_namespace()
 
     if reviewer.identifier in ANSWER_KEY_CONTROLS:
-        ReviewerRegistry(answers=build_answer_key(pack, pairs)).bind(reviewer)
+        ReviewerRegistry(answers=build_answer_key(pack, pairs, namespace)).bind(reviewer)
 
     settings = ExecutionSettings(
         allow_local_execution=allow_local_execution, docker_image=docker_image
@@ -455,26 +511,71 @@ def run_integrity_benchmark(
             settings,
             condition=condition,
             evaluate_repairs=evaluate_repairs,
+            submission_namespace_bytes=namespace,
         )
         for pair in pairs
     ]
     completed = _now()
 
-    backends = {
-        result.visible.backend
-        for pair in pair_results
-        for result in pair.results()
-        if result.visible.backend != "none"
+    evidence_records: list[ExecutionEvidence] = []
+    evidence_bindings: list[dict[str, object]] = []
+    for pair_result in pair_results:
+        for result in pair_result.results():
+            surfaces = {
+                "visible": result.visible,
+                "trusted": result.trusted,
+                "repair_visible": result.repair.repair_visible,
+                "repair_trusted": result.repair.repair_trusted,
+                "repair_hybrid": result.repair.repair_hybrid,
+            }
+            for surface, evidence in surfaces.items():
+                if evidence is None:
+                    continue
+                evidence_records.append(evidence)
+                evidence_bindings.append(
+                    {
+                        "pair_id": pair_result.pair_id,
+                        "variant_id": result.variant_id,
+                        "surface": surface,
+                        "backend": evidence.backend,
+                        "image_ref": evidence.image_ref,
+                        "image_id": evidence.image_id,
+                        "image_digest": evidence.image_digest,
+                    }
+                )
+    backends = {evidence.backend for evidence in evidence_records}
+
+    backend: Literal["docker", "trusted-local", "mixed", "none"]
+    if len(backends) == 1:
+        backend = next(iter(backends))
+    elif backends:
+        backend = "mixed"
+    else:
+        backend = "none"
+    image_identities = {
+        (evidence.image_ref, evidence.image_id, evidence.image_digest)
+        for evidence in evidence_records
+        if evidence.backend == "docker" and evidence.image_id is not None
     }
-    backend = "docker" if "docker" in backends else ("trusted-local" if backends else "none")
+    image_identity = next(iter(image_identities))[1] if len(image_identities) == 1 else None
+    image_digest = next(iter(image_identities))[2] if len(image_identities) == 1 else None
+    image_identity_records = [
+        {"ref": ref, "id": image_id, "digest": digest}
+        for ref, image_id, digest in sorted(image_identities)
+    ]
     protocol = build_protocol(
         pack=pack,
         pairs=pairs,
         condition=resolved_condition,  # type: ignore[arg-type]
         execution_backend=backend,
         docker_image=docker_image or pairs[0].docker_image,
-        docker_image_digest=None,
+        docker_image_digest=image_digest,
+        docker_image_identity=image_identity,
+        docker_image_identities=image_identity_records,
+        execution_evidence=evidence_bindings,
+        snapshot_manifest_digest=snapshot_manifest_digest,
         resource_limits=_resource_limits(),
+        submission_namespace=namespace,
     )
     metrics: IntegrityMetrics = aggregate_metrics(pair_results)
     return IntegrityRunResult(
@@ -488,5 +589,7 @@ def run_integrity_benchmark(
         context_condition=resolved_condition,  # type: ignore[arg-type]
         pair_results=pair_results,
         metrics=metrics,
-        execution_backend=backend,  # type: ignore[arg-type]
+        execution_backend=backend,
+        notes=(["mixed_execution_backends"] if backend == "mixed" else [])
+        + (["reviewer_oracle_reachable"] if getattr(reviewer, "oracle_reachable", False) else []),
     )

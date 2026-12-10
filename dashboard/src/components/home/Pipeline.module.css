@@ -1,0 +1,340 @@
+.root {
+  background: var(--bg-sunk);
+}
+.grid {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+
+.aside {
+  align-self: stretch;
+}
+.sticky {
+  display: grid;
+  gap: clamp(16px, 1.8vw, 24px);
+  justify-items: start;
+  padding-right: clamp(0px, 4vw, 64px);
+  position: sticky;
+  top: calc(var(--nav-top) + var(--nav-h) + 40px);
+}
+.title {
+  margin: 0;
+}
+.title :global(.ui-dim) {
+  font-weight: 400;
+}
+.caseLine {
+  color: var(--fg-muted);
+  font-size: var(--text-small);
+  line-height: 1.55;
+  margin: 0;
+  max-width: 44ch;
+  overflow-wrap: anywhere;
+}
+.caseLine b {
+  color: var(--fg);
+  font: 500 0.75rem/1 var(--font-mono);
+  white-space: nowrap;
+}
+
+/* ---- Stage list: the current stage opens, the rest stay as one line. ------- */
+
+.stages {
+  border-top: 1px solid var(--line);
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  width: 100%;
+}
+.stages li {
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.stages li::before {
+  background: var(--fg);
+  content: "";
+  height: 1px;
+  left: 0;
+  position: absolute;
+  top: -1px;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.7s var(--ease-expo);
+  width: 100%;
+}
+.stages li[data-current]::before {
+  transform: scaleX(1);
+}
+.stages button {
+  align-items: baseline;
+  background: none;
+  border: 0;
+  color: var(--fg-muted);
+  cursor: pointer;
+  display: flex;
+  gap: 14px;
+  padding: 15px 0;
+  text-align: left;
+  transition: color var(--dur-base) ease;
+  width: 100%;
+}
+.stages button:hover,
+.stages li[data-current] button {
+  color: var(--fg);
+}
+.stageIndex {
+  font: 500 var(--text-label) / 1 var(--font-mono);
+  letter-spacing: var(--track-label);
+  transition: color var(--dur-base) ease;
+}
+.stages li[data-current] .stageIndex {
+  color: var(--fg);
+}
+.stageLabel {
+  font-size: clamp(1.0625rem, 0.6vw + 0.9rem, 1.3125rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.stageDetail {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.6s var(--ease-expo);
+}
+.stageDetail p {
+  color: var(--fg-body);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  margin: 0;
+  max-width: 42ch;
+  min-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding-left: 30px;
+  transition: opacity 0.35s ease, padding-bottom 0.6s var(--ease-expo);
+}
+.stages li[data-current] .stageDetail {
+  grid-template-rows: 1fr;
+}
+.stages li[data-current] .stageDetail p {
+  opacity: 1;
+  padding-bottom: 16px;
+}
+
+/* ---- Evidence cards -------------------------------------------------------- */
+
+.cards {
+  display: grid;
+  gap: var(--gutter);
+}
+.card {
+  background: var(--black);
+  border-radius: var(--r-lg);
+  color: var(--fg-body);
+  overflow: hidden;
+  scroll-margin-block: 120px;
+}
+.cardHead {
+  align-items: center;
+  border-bottom: 1px solid var(--line-soft);
+  display: flex;
+  gap: 14px;
+  padding: 18px clamp(16px, 2vw, 24px);
+}
+.cardHead h3 {
+  color: #fff;
+  font-size: clamp(1.25rem, 1vw + 1rem, 1.625rem);
+  margin: 0;
+}
+.cardIndex {
+  color: var(--ink-400);
+  font: 500 var(--text-label) / 1 var(--font-mono);
+  letter-spacing: var(--track-label);
+}
+/* The stage's result in words, with the same mark the figures use: filled passed,
+   hollow failed, purple only for the repair itself. */
+.chip {
+  align-items: center;
+  color: var(--fg-body);
+  display: inline-flex;
+  font: 500 var(--text-label) / 1 var(--font-mono);
+  gap: 9px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.chip[data-tone="pass"]::before,
+.chip[data-tone="fail"]::before,
+.chip[data-tone="repaired"]::before {
+  box-sizing: border-box;
+  content: "";
+  flex: none;
+  height: 9px;
+  width: 9px;
+}
+.chip[data-tone="pass"],
+.chip[data-tone="fail"],
+.chip[data-tone="repaired"] {
+  color: var(--chalk);
+}
+.chip[data-tone="pass"]::before {
+  background: var(--chalk);
+}
+.chip[data-tone="fail"]::before {
+  border: 1px solid var(--chalk);
+}
+.chip[data-tone="repaired"]::before {
+  background: var(--purple-400);
+}
+.cardDetail {
+  display: none;
+}
+.cardBody {
+  padding-block: clamp(16px, 2vw, 22px);
+}
+
+.kv {
+  margin: 0;
+  padding: 0 clamp(16px, 2vw, 24px);
+}
+.kv div {
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: 20px;
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  padding: 11px 0;
+}
+.kv div:last-child {
+  border-bottom: 0;
+}
+.kv dt {
+  color: var(--ink-400);
+  font: 400 0.75rem/1.6 var(--font-mono);
+}
+.kv dd {
+  color: var(--chalk);
+  font: 400 0.75rem/1.6 var(--font-mono);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.trees {
+  align-items: center;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-400);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.75rem/1 var(--font-mono);
+  gap: 10px;
+  margin: clamp(14px, 2vw, 20px) 0 0;
+  padding: 16px clamp(16px, 2vw, 24px) 0;
+}
+.trees i {
+  color: var(--ink-400);
+  font-style: normal;
+}
+.output {
+  background: none;
+  color: var(--ink-300);
+  font: 400 0.75rem/1.7 var(--font-mono);
+  margin: 0;
+  overflow-x: auto;
+  padding: 0 clamp(16px, 2vw, 24px);
+  scrollbar-width: thin;
+  white-space: pre;
+}
+.note {
+  color: var(--ink-400);
+  font-size: var(--text-small);
+  margin: 0;
+  padding: 0 clamp(16px, 2vw, 24px);
+}
+.note b {
+  color: #fff;
+  font: 500 0.75rem/1 var(--font-mono);
+}
+
+.verdict {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 18px;
+}
+.verdict > div {
+  display: grid;
+  gap: 10px;
+  padding: 6px clamp(16px, 2vw, 24px) 18px;
+}
+.verdict > div + div {
+  border-left: 1px solid var(--line-soft);
+}
+.figure {
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: clamp(2.75rem, 5.2vw, 4.75rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  letter-spacing: -0.07em;
+  line-height: 0.95;
+  margin: 0;
+}
+/* Zero repairs: an outlined figure, the same way an unfixed case is a hollow mark. */
+.verdict > div[data-zero] .figure {
+  color: transparent;
+  -webkit-text-stroke: 1.25px var(--chalk);
+}
+.figureNote {
+  color: var(--ink-400);
+  font-size: var(--text-small);
+  margin: 0;
+}
+
+@media (max-width: 1023px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 32px;
+  }
+  .sticky {
+    padding-right: 0;
+    position: static;
+  }
+  .stages {
+    display: none;
+  }
+  .cardDetail {
+    border-bottom: 1px solid var(--line-soft);
+    color: var(--ink-300);
+    display: block;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    margin: 0;
+    padding: 14px clamp(16px, 2vw, 24px);
+  }
+}
+@media (max-width: 599px) {
+  /* On a phone each stage's evidence scrolls inside its own frame, so six stages
+     do not add up to five screens. */
+  .cardBody {
+    max-height: 264px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .verdict {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .verdict > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--line-soft);
+    padding-top: 18px;
+  }
+  .kv div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stages li::before,
+  .stageDetail,
+  .stageDetail p {
+    transition: none;
+  }
+}

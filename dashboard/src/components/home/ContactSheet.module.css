@@ -1,0 +1,272 @@
+.root {
+  background: var(--black);
+}
+
+.sheet {
+  border: 1px solid var(--line);
+  margin-top: clamp(36px, 5vw, 64px);
+}
+.scroll {
+  overflow-x: auto;
+  /* Positioned so the visually hidden cell labels are clipped by this scroller.
+     Without it they are placed against the section and widen the page on phones. */
+  position: relative;
+  scrollbar-width: thin;
+}
+.table {
+  border-collapse: collapse;
+  min-width: 760px;
+  width: 100%;
+}
+.table th,
+.table td {
+  border-bottom: 1px solid var(--line-soft);
+  padding: 0;
+  text-align: center;
+}
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.table thead th {
+  border-bottom-color: var(--line);
+  color: var(--fg-muted);
+  font: 500 var(--text-label) / 1 var(--font-mono);
+  letter-spacing: 0.02em;
+  padding: 12px 0;
+}
+.table thead th:first-child,
+.table tbody th {
+  padding-left: clamp(14px, 1.6vw, 22px);
+  text-align: left;
+}
+.table thead a {
+  color: inherit;
+  display: block;
+  padding: 4px 0;
+  text-decoration: none;
+  transition: color var(--dur-fast) ease;
+}
+.table thead a:hover {
+  color: var(--chalk);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.table tbody th {
+  color: var(--chalk);
+  font: 500 0.8125rem/1 var(--font-mono);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  width: 1%;
+  padding-right: clamp(16px, 3vw, 48px);
+}
+.table tbody tr {
+  transition: background-color var(--dur-fast) ease;
+}
+.table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+.table td {
+  height: clamp(44px, 4.4vw, 60px);
+}
+.count {
+  color: var(--fg-muted);
+  font: 400 0.8125rem/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  padding-inline: clamp(10px, 1.4vw, 20px) !important;
+  white-space: nowrap;
+  width: 1%;
+}
+.count[data-fixed] {
+  color: var(--purple-300);
+}
+
+/* The marks: hollow is claimed, solid is proven. */
+.table td i,
+.legend i {
+  box-sizing: border-box;
+  display: inline-block;
+  height: 14px;
+  vertical-align: middle;
+  width: 14px;
+}
+.table td i[data-mark="found"],
+.legend i[data-mark="found"] {
+  border: 1.5px solid var(--ink-300);
+}
+.table td i[data-mark="fixed"],
+.legend i[data-mark="fixed"] {
+  background: var(--purple-400);
+}
+.table td i[data-mark="missed"],
+.legend i[data-mark="missed"] {
+  background: linear-gradient(var(--ink-450), var(--ink-450)) 50% 50% / 10px 1.5px no-repeat;
+}
+/* Marks land one after another, left to right and top to bottom. */
+:global([data-motion="on"]) .sheet .table td i {
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    opacity 0.3s ease calc(var(--n) * 14ms + 200ms),
+    transform 0.6s var(--ease-spring) calc(var(--n) * 14ms + 200ms);
+}
+:global([data-motion="on"]) .sheet:global(.in) .table td i {
+  opacity: 1;
+  transform: none;
+}
+
+.legend {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  color: var(--fg-body);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-small);
+  gap: 10px 28px;
+  list-style: none;
+  margin: 0;
+  padding: 14px clamp(14px, 1.6vw, 22px);
+}
+.legend li {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+.legendNote {
+  color: var(--fg-muted);
+  margin-left: auto;
+}
+
+/* ---- Three figures, set in the mono face like every other number here. ----- */
+
+.stats {
+  border-left: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: clamp(36px, 5vw, 64px) 0 0;
+}
+.stats div {
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 16px;
+  padding: 4px clamp(16px, 2vw, 32px) 6px;
+}
+.stats dd {
+  color: var(--chalk);
+  font: 400 var(--text-stat) / 0.9 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.07em;
+  margin: 0;
+}
+.stats dt {
+  color: var(--fg-body);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  max-width: 26ch;
+}
+
+.legendNote a {
+  color: var(--chalk);
+  text-underline-offset: 3px;
+}
+@media (max-width: 767px) {
+  .legendNote {
+    margin-left: 0;
+  }
+  /* The table becomes one block per reviewer: name and counts on a line, then one
+     mark per case across the full width, so every case is visible without scrolling. */
+  .scroll {
+    overflow-x: visible;
+  }
+  .table {
+    display: block;
+    min-width: 0;
+  }
+  .table thead,
+  .table tbody {
+    display: block;
+  }
+  .table tr {
+    align-items: center;
+    border-bottom: 1px solid var(--line-soft);
+    display: grid;
+    grid-template-columns: repeat(var(--cases), minmax(0, 1fr));
+    padding: 12px 14px;
+    row-gap: 10px;
+  }
+  .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .table th,
+  .table td {
+    border-bottom: 0;
+    height: auto;
+  }
+  .table thead tr {
+    padding-block: 2px;
+  }
+  .table thead th:first-child,
+  .table thead th:nth-last-child(-n + 2) {
+    display: none;
+  }
+  .table thead th {
+    padding: 0;
+  }
+  .table thead a {
+    padding: 12px 0;
+  }
+  .table tbody th {
+    grid-column: 1 / -5;
+    grid-row: 1;
+    overflow: hidden;
+    padding: 0;
+    text-overflow: ellipsis;
+    width: auto;
+  }
+  .table td:not(.count) {
+    grid-row: 2;
+  }
+  .table td.count {
+    grid-row: 1;
+    padding: 0 !important;
+    text-align: right;
+    width: auto;
+  }
+  .table td.count[data-label="detected"] {
+    display: none;
+  }
+  .table td.count[data-label="repaired"] {
+    grid-column: -5 / -1;
+  }
+  .table td.count::after {
+    content: " " attr(data-label);
+  }
+  .table td i {
+    height: 16px;
+    width: 16px;
+  }
+  .stats {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stats div {
+    align-items: baseline;
+    border-bottom: 1px solid var(--line);
+    border-right: 0;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    padding: 16px 0;
+  }
+  .stats dt {
+    text-align: right;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :global([data-motion="on"]) .sheet .table td i {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

@@ -1,0 +1,40 @@
+.root {
+  background: var(--paper);
+  padding-block: clamp(72px, 10vw, 152px);
+}
+.inner {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  row-gap: 32px;
+}
+.title {
+  margin: 0;
+}
+.title :global(.ui-dim) {
+  font-weight: 400;
+}
+.side {
+  display: grid;
+  gap: 24px;
+  justify-self: start;
+  max-width: 44ch;
+  padding-top: 0.6em;
+}
+.side p {
+  margin: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 1023px) {
+  .inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side {
+    justify-self: start;
+  }
+}

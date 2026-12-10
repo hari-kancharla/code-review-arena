@@ -1,0 +1,32 @@
+/* Severity: four rising bars. Filled bars are the level; hollow bars are the rest
+ * of the scale, so "high" reads as three of four without a legend. */
+
+.mark {
+  align-items: flex-end;
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  height: 12px;
+}
+.mark i {
+  border: 1px solid var(--line-strong);
+  box-sizing: border-box;
+  display: block;
+  width: 3px;
+}
+.mark i:nth-child(1) {
+  height: 3px;
+}
+.mark i:nth-child(2) {
+  height: 6px;
+}
+.mark i:nth-child(3) {
+  height: 9px;
+}
+.mark i:nth-child(4) {
+  height: 12px;
+}
+.mark i[data-on] {
+  background: var(--fg);
+  border-color: var(--fg);
+}

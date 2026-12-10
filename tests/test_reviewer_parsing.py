@@ -408,9 +408,20 @@ def test_eligibility_requires_exact_output_by_default():
     base = dict(
         schema_version=2,
         run_status="complete",
+        evaluation_scope="full-pack",
         execution_backend="docker",
         coverage_rate=1.0,
         pack_digest_externally_verified=True,
+        pack_checksum="a" * 64,
+        pack_release_statement_sha256="d" * 64,
+        pack_release_key_id="publisher/test-1",
+        snapshot_manifest_digest="b" * 64,
+        snapshot_integrity_verified=True,
+        execution_identity_verified=True,
+        reviewer_config_sha256="c" * 64,
+        reviewer_containerized=False,
+        metadata_assisted=False,
+        test_assisted=False,
         reviewer_oracle_reachable=False,
     )
     # all exact (or exact+invalid: invalid does not set non_exact) -> eligible

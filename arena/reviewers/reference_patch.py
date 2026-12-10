@@ -227,6 +227,8 @@ class ReferencePatchReviewer(BaseReviewer):
     # Reads the case's reference.patch by design: a fixture/pipeline control,
     # never a reviewer measurement, so it is marked as an oracle reader.
     oracle_reachable = True
+    metadata_revealed = False
+    test_output_revealed = False
     name = "reference-patch"
     model = None
 

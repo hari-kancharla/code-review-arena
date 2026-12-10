@@ -8,11 +8,20 @@ as a loud, specific error instead of a silently empty or stale page.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class ComparabilityDecision(_Strict):
+    policy_version: int
+    assurance: str = "self_reported"
+    official_verified: bool = False
+    eligible: bool
+    integrity_admissible: bool
+    reasons: list[str]
 
 
 # --- Audit report (dashboard/public/reports/audit-v1.json) ---
@@ -20,6 +29,7 @@ class _Strict(BaseModel):
 
 class AuditGapRef(_Strict):
     reviewer: str | None = None
+    metric: str | None = None
     gap: float
 
 
@@ -72,6 +82,24 @@ class AuditReviewerRow(_Strict):
     # host/legacy runs). Defaulted optional: additive fields cannot break a
     # reader that does not look for them, so schema_version stays 1.0.
     reviewer_image_digest: str | None = None
+    pack_checksum: str | None = None
+    snapshot_manifest_digest: str | None = None
+    execution_backend: str | None = None
+    coverage_rate: float | None = None
+    pack_digest_externally_verified: bool | None = None
+    reviewer_oracle_reachable: bool | None = None
+    non_exact_output_used: bool | None = None
+    reviewer_config_sha256: str | None = None
+    reviewer_image_id: str | None = None
+    execution_images: list[dict[str, object]] = Field(default_factory=list)
+    execution_identity_verified: bool | None = None
+    pre_review_execution_backend: str | None = None
+    pre_review_static_analysis_backend: str | None = None
+    pre_review_evidence_revealed: bool | None = None
+    pack_release_envelope_sha256: str | None = None
+    pack_release_proof_required: bool | None = None
+    pack_release_proof_verified: bool | None = None
+    comparability: ComparabilityDecision | None = None
 
 
 class AuditGap(_Strict):
@@ -79,7 +107,9 @@ class AuditGap(_Strict):
     model: str
     mode: str
     detection_f_beta: float
-    validated_f_beta: float
+    validated_case_rate: float | None = None
+    validated_f_beta: float | None = None
+    gap_metric: str | None = None
     gap: float
     run_id: str
 

@@ -1,0 +1,17 @@
+/* Bands on the home page that are only a section head and one block. */
+.replay {
+  background: var(--paper);
+}
+.results {
+  background: var(--paper);
+}
+.resultsBody {
+  margin-top: clamp(32px, 4.5vw, 60px);
+}
+.resultsLinks {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 22px;
+}

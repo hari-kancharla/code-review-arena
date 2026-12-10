@@ -63,7 +63,7 @@ def serialize_reviewer_case(
     test-assisted mode that the run records and reports separately.
     """
     payload: dict[str, object] = {
-        "case_id": context.case.id,
+        "case_id": context.reviewer_case_id or context.case.id,
         "stack": context.case.stack,
         "pr_diff": context.diff,
         "relevant_files": context.relevant_files,
@@ -162,6 +162,8 @@ class CustomCommandReviewer(BaseReviewer):
         self.reveal_metadata = reveal_metadata
         self.enable_repair = enable_repair
         self.reveal_test_output = reveal_test_output
+        self.metadata_revealed = reveal_metadata
+        self.test_output_revealed = reveal_test_output
 
     def safe_config(self) -> dict[str, object]:
         return {
@@ -201,7 +203,7 @@ class CustomCommandReviewer(BaseReviewer):
                     self.command_template,
                     case_json=case_json,
                     diff_file=diff_file,
-                    case_id=context.case.id,
+                    case_id=context.reviewer_case_id or context.case.id,
                     workspace=workspace,
                 )
             )

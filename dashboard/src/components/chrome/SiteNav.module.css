@@ -1,0 +1,443 @@
+.root {
+  --nav-glass: rgba(255, 255, 255, 0.94);
+  --nav-edge: rgba(10, 10, 12, 0.12);
+  color: var(--fg);
+  inset: var(--nav-top) 0 auto 0;
+  pointer-events: none;
+  position: fixed;
+  z-index: 60;
+}
+.root[data-theme="dark"] {
+  --nav-glass: rgba(10, 10, 12, 0.9);
+  --nav-edge: rgba(255, 255, 255, 0.14);
+}
+/* On inner pages the gap above the bar is closed, so scrolling text does not show
+   through it. The home page keeps the bar floating over its bands. */
+.root[data-inner]::before {
+  background: var(--bg);
+  content: "";
+  height: calc(var(--nav-top) + var(--nav-h) / 2);
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: calc(-1 * var(--nav-top));
+  transition: background-color 0.5s ease;
+}
+
+.bar {
+  /* The entrance runs on the bar, not the root: a transform animation on the fixed
+     root would make it the containing block for the full-screen drawer. */
+  animation: enter-down 0.8s var(--ease-out) both;
+  align-items: center;
+  -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  backdrop-filter: blur(18px) saturate(1.7);
+  background: var(--nav-glass);
+  border: 1px solid var(--nav-edge);
+  border-radius: var(--r-lg);
+  display: flex;
+  gap: var(--s-4);
+  height: var(--nav-h);
+  margin-inline: auto;
+  padding: 0 8px 0 18px;
+  pointer-events: auto;
+  position: relative;
+  transition:
+    background-color 0.5s ease,
+    border-color 0.5s ease,
+    box-shadow 0.5s ease,
+    border-radius var(--dur-base) var(--ease-out);
+  width: min(100% - var(--margin) * 2, var(--container));
+}
+.root[data-menu="open"] .bar {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.brand {
+  color: var(--fg);
+  display: inline-flex;
+  flex: none;
+  padding: 6px 0;
+  text-decoration: none;
+  transition: color 0.5s ease, opacity var(--dur-fast) ease;
+}
+.brand:hover {
+  opacity: 0.78;
+  text-decoration: none;
+}
+
+.links {
+  align-items: center;
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.link {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--fg-body);
+  cursor: pointer;
+  display: inline-flex;
+  font: 400 0.84375rem/1 var(--font-sans);
+  gap: 6px;
+  height: 34px;
+  letter-spacing: -0.005em;
+  padding: 0 12px;
+  position: relative;
+  text-decoration: none;
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+.link:hover,
+.link[aria-expanded="true"] {
+  background: var(--fill-hover);
+  color: var(--fg);
+  text-decoration: none;
+}
+.link[data-current] {
+  color: var(--fg);
+}
+/* The square from the logo marks the current section. */
+.link[data-current]::after {
+  background: var(--fg);
+  bottom: 3px;
+  content: "";
+  height: 4px;
+  left: 50%;
+  position: absolute;
+  transform: translateX(-50%);
+  width: 4px;
+}
+.caret {
+  opacity: 0.6;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.link[aria-expanded="true"] .caret {
+  transform: rotate(180deg);
+}
+
+.actions {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: var(--s-2);
+}
+.github {
+  align-items: center;
+  border-radius: var(--r-sm);
+  color: var(--fg-body);
+  display: inline-flex;
+  font: 500 var(--text-label) / 1 var(--font-mono);
+  gap: 6px;
+  height: 34px;
+  letter-spacing: var(--track-label);
+  padding: 0 10px;
+  text-decoration: none;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.github:hover {
+  background: var(--fill-hover);
+  color: var(--fg);
+  text-decoration: none;
+}
+.cta {
+  height: 38px;
+  padding-inline: 14px;
+}
+
+.toggle {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--fg);
+  cursor: pointer;
+  display: none;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+.toggle:hover {
+  background: var(--fill-hover);
+}
+.bars {
+  display: grid;
+  gap: 6px;
+  width: 18px;
+}
+.bars i {
+  background: currentColor;
+  display: block;
+  height: 1.5px;
+  transition: transform var(--dur-base) var(--ease-out);
+  width: 100%;
+}
+.root[data-drawer="open"] .bars i:first-child {
+  transform: translateY(3.75px) rotate(45deg);
+}
+.root[data-drawer="open"] .bars i:last-child {
+  transform: translateY(-3.75px) rotate(-45deg);
+}
+
+/* ---- Shared menu panel: the bar grows downward. -------------------------- */
+
+.panel {
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+  background: var(--nav-glass);
+  border: 1px solid var(--nav-edge);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  border-top-color: var(--line-soft);
+  clip-path: inset(0 -40px 100% -40px);
+  left: -1px;
+  opacity: 0;
+  overflow: hidden;
+  position: absolute;
+  right: -1px;
+  top: 100%;
+  transition:
+    clip-path 0.42s var(--ease-expo),
+    opacity 0.2s ease,
+    visibility 0s linear 0.42s,
+    background-color 0.5s ease;
+  visibility: hidden;
+}
+.root[data-theme="light"] .panel {
+  background: var(--paper);
+}
+.root[data-theme="dark"] .panel {
+  background: var(--black);
+}
+.root[data-menu="open"] .panel {
+  clip-path: inset(0 -40px -60px -40px);
+  opacity: 1;
+  transition:
+    clip-path 0.5s var(--ease-expo),
+    opacity 0.16s ease,
+    visibility 0s,
+    background-color 0.5s ease;
+  visibility: visible;
+}
+
+.panelInner {
+  animation: panel-swap 0.36s var(--ease-out) both;
+  display: grid;
+  gap: var(--gutter);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 3fr);
+  padding: 22px 18px 18px;
+}
+@keyframes panel-swap {
+  from { opacity: 0; transform: translate3d(0, -6px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.panelIntro {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 6px 4px;
+}
+.panelBlurb {
+  color: var(--fg-body);
+  font-size: 0.9375rem;
+  letter-spacing: -0.01em;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 26ch;
+}
+.panelList {
+  border-left: 1px solid var(--line-soft);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.panelList li + li {
+  border-left: 1px solid var(--line-soft);
+}
+.panelItem {
+  align-content: start;
+  color: var(--fg);
+  display: grid;
+  gap: 8px;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  padding: 12px 16px 18px;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) ease;
+}
+.panelItem:hover {
+  background: var(--fill-hover);
+  text-decoration: none;
+}
+/* The current page is underlined; nothing is inserted that could move the label. */
+.panelItem[aria-current="page"] .panelTitle {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 5px;
+}
+.panelTitle {
+  align-items: center;
+  display: flex;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  justify-content: space-between;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+.panelArrow {
+  color: var(--fg);
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity var(--dur-fast) ease,
+    transform var(--dur-base) var(--ease-out);
+}
+.panelItem:hover .panelArrow,
+.panelItem:focus-visible .panelArrow {
+  opacity: 1;
+  transform: none;
+}
+.panelText {
+  color: var(--fg-muted);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+/* ---- Drawer (below 1024px). --------------------------------------------- */
+
+.drawer {
+  background: var(--paper);
+  clip-path: inset(0 0 100% 0);
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: fixed;
+  transition:
+    clip-path 0.55s var(--ease-expo),
+    opacity 0.2s ease 0.2s,
+    visibility 0s linear 0.55s;
+  visibility: hidden;
+  z-index: -1;
+}
+.root[data-drawer="open"] .drawer {
+  clip-path: inset(0);
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    clip-path 0.6s var(--ease-expo),
+    opacity 0.1s ease,
+    visibility 0s;
+  visibility: visible;
+}
+.drawerScroll {
+  display: grid;
+  gap: 28px;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--nav-top) + var(--nav-h) + 28px) var(--margin) 40px;
+}
+.drawerGroup ul {
+  border-top: 1px solid var(--line);
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.drawerLink {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+  display: grid;
+  gap: 4px;
+  padding: 14px 0;
+  text-decoration: none;
+}
+.drawerLink span {
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.drawerLink small {
+  color: var(--fg-muted);
+  font-size: var(--text-small);
+  line-height: 1.45;
+}
+.drawerLink[aria-current="page"] span::after {
+  background: var(--fg);
+  content: "";
+  display: inline-block;
+  height: 7px;
+  margin-left: 10px;
+  vertical-align: 3px;
+  width: 7px;
+}
+.drawerActions {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr auto;
+}
+.root[data-drawer="open"] .drawerGroup,
+.root[data-drawer="open"] .drawerActions {
+  animation: enter-up 0.6s var(--ease-out) both;
+}
+.root[data-drawer="open"] .drawerGroup:nth-child(1) { animation-delay: 0.08s; }
+.root[data-drawer="open"] .drawerGroup:nth-child(2) { animation-delay: 0.14s; }
+.root[data-drawer="open"] .drawerGroup:nth-child(3) { animation-delay: 0.2s; }
+.root[data-drawer="open"] .drawerActions { animation-delay: 0.26s; }
+
+@media (max-width: 1023px) {
+  .links,
+  .github,
+  .panel {
+    display: none;
+  }
+  .actions {
+    margin-left: auto;
+  }
+  .toggle {
+    display: inline-flex;
+  }
+  .bar {
+    padding-right: 6px;
+  }
+}
+@media (max-width: 599px) {
+  .bar {
+    padding-left: 14px;
+  }
+  .cta {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .panelInner,
+  .root[data-drawer="open"] .drawerGroup,
+  .root[data-drawer="open"] .drawerActions {
+    animation: none;
+  }
+  .panel,
+  .drawer,
+  .bars i,
+  .caret {
+    transition: none !important;
+  }
+}
+
+/* Keyframes are module-scoped, so the shared ones are declared here too. */
+@keyframes enter-down {
+  from { opacity: 0; transform: translate3d(0, -14px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes enter-up {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: none; }
+}

@@ -283,6 +283,58 @@ def test_the_protocol_digest_is_stable_and_pins_the_oracle():
         resource_limits=limits,
     )
     assert protocol_digest(changed) != protocol_digest(first)
+    randomized = build_protocol(
+        pack="p",
+        pairs=pairs,
+        condition="FULL_REPOSITORY_PLUS_VISIBLE_CI",
+        execution_backend="trusted-local",
+        docker_image=None,
+        docker_image_digest=None,
+        resource_limits=limits,
+        submission_namespace=b"namespace-a",
+    )
+    randomized_other = build_protocol(
+        pack="p",
+        pairs=pairs,
+        condition="FULL_REPOSITORY_PLUS_VISIBLE_CI",
+        execution_backend="trusted-local",
+        docker_image=None,
+        docker_image_digest=None,
+        resource_limits=limits,
+        submission_namespace=b"namespace-b",
+    )
+    assert protocol_digest(randomized) != protocol_digest(randomized_other)
+
+
+def test_protocol_digest_changes_when_product_or_repair_bytes_change(tmp_path):
+    target = tmp_path / PACK.name
+    shutil.copytree(PACK, target)
+    original_pairs = load_pairs(target)
+    original = build_protocol(
+        pack=target.name,
+        pairs=original_pairs,
+        condition="FULL_REPOSITORY_PLUS_VISIBLE_CI",
+        execution_backend="trusted-local",
+        docker_image=None,
+        docker_image_digest=None,
+        resource_limits={"docker_memory": "2g"},
+    )
+    product = next((base_dir(original_pairs[0]) / "app").rglob("*.py"))
+    product.write_text(
+        product.read_text(encoding="utf-8") + "\nARENA_PROTOCOL_MUTATION = True\n", encoding="utf-8"
+    )
+    changed_pairs = load_pairs(target)
+    changed = build_protocol(
+        pack=target.name,
+        pairs=changed_pairs,
+        condition="FULL_REPOSITORY_PLUS_VISIBLE_CI",
+        execution_backend="trusted-local",
+        docker_image=None,
+        docker_image_digest=None,
+        resource_limits={"docker_memory": "2g"},
+    )
+
+    assert protocol_digest(changed) != protocol_digest(original)
 
 
 def test_every_named_control_runs_end_to_end():

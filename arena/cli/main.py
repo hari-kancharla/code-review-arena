@@ -1,11 +1,14 @@
 """Command-line application for CodeReview Arena."""
 
+import json
 from pathlib import Path
 from typing import Literal
 
 import typer
 
+from arena.cli.commands import review_pilot as review_pilot_commands
 from arena.cli.commands.audit_report import audit_report as audit_report_command
+from arena.cli.commands.check_pr import check_pr_calibrate_command, check_pr_command
 from arena.cli.commands.import_fix import import_fix_command
 from arena.cli.commands.integrity import (
     available_reviewers,
@@ -27,13 +30,154 @@ from arena.cli.commands.list_cases import list_cases as list_cases_command
 from arena.cli.commands.mine_fixes import mine_fixes_command
 from arena.cli.commands.preflight import preflight as preflight_command
 from arena.cli.commands.report import report as report_command
+from arena.cli.commands.review_adjudicate import (
+    review_adjudicate,
+    review_judgment_agreement,
+    review_judgments_import,
+)
 from arena.cli.commands.run import run as run_command
 from arena.cli.commands.validate import validate as validate_command
 from arena.cli.commands.verify_reviewer import verify_reviewer as verify_reviewer_command
 from arena.core import limits
-from arena.core.config import DEFAULT_BENCHMARK_SET, DEFAULT_RUNS_DIR, resolve_benchmark_path
+from arena.core.config import (
+    DEFAULT_BENCHMARK_SET,
+    DEFAULT_RUNS_DIR,
+    database_path,
+    resolve_benchmark_path,
+)
+from arena.core.registry import create_reviewer
+from arena.experiments.repository import ExperimentRepository
+from arena.reviewers.base import BaseReviewer
 
 app = typer.Typer(help="Benchmark AI code reviewers on realistic pull-request bugs.")
+experiment_app = typer.Typer(help="Group repeated benchmark trials under one protocol.")
+app.add_typer(experiment_app, name="experiment")
+
+app.command("review-pilot")(review_pilot_commands.review_pilot)
+app.command("review-score")(review_pilot_commands.review_score)
+app.command("review-compare")(review_pilot_commands.review_compare)
+app.command("review-pilot-report")(review_pilot_commands.review_pilot_report)
+app.command("review-pilot-recover")(review_pilot_commands.review_pilot_recover)
+app.command("review-adjudicate")(review_adjudicate)
+app.command("review-judgments-import")(review_judgments_import)
+app.command("review-judgment-agreement")(review_judgment_agreement)
+
+
+def _experiment_repository() -> ExperimentRepository:
+    return ExperimentRepository(database_path())
+
+
+def _print_json(value: object) -> None:
+    typer.echo(json.dumps(value, indent=2, sort_keys=True))
+
+
+@experiment_app.command("list")
+def experiment_list() -> None:
+    """List saved experiments."""
+    _print_json(
+        [item.model_dump(mode="json") for item in _experiment_repository().list_experiments()]
+    )
+
+
+@experiment_app.command("create")
+def experiment_create(
+    name: str = typer.Argument(..., min=1, max=120),
+    baseline_run_id: str = typer.Option(..., "--baseline-run-id"),
+    description: str = typer.Option("", "--description"),
+    visibility: Literal["private", "public"] = typer.Option("private", "--visibility"),
+) -> None:
+    """Create an experiment and pin its first saved run as baseline."""
+    from arena.experiments.models import ExperimentCreate
+
+    try:
+        result = _experiment_repository().create(
+            ExperimentCreate(
+                name=name,
+                description=description,
+                baseline_run_id=baseline_run_id,
+                visibility=visibility,
+            )
+        )
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    _print_json(result.model_dump(mode="json"))
+
+
+@experiment_app.command("show")
+def experiment_show(experiment_id: str = typer.Argument(...)) -> None:
+    """Show variants, trial membership, and aggregate metrics."""
+    try:
+        result = _experiment_repository().get(experiment_id)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    _print_json(result.model_dump(mode="json"))
+
+
+@experiment_app.command("add-variant")
+def experiment_add_variant(
+    experiment_id: str = typer.Argument(...),
+    name: str = typer.Option(..., "--name"),
+    reviewer: str = typer.Option(..., "--reviewer"),
+    model: str | None = typer.Option(None, "--model"),
+    reviewer_config_sha256: str = typer.Option(..., "--reviewer-config-sha256"),
+    mode: Literal["review", "patch", "full"] = typer.Option("full", "--mode"),
+    role: Literal["baseline", "candidate", "control", "ablation"] = typer.Option(
+        "candidate", "--role"
+    ),
+) -> None:
+    """Declare a model, reviewer, prompt-mode, or ablation variant."""
+    from arena.experiments.models import VariantCreate
+
+    try:
+        result = _experiment_repository().add_variant(
+            experiment_id,
+            VariantCreate(
+                name=name,
+                reviewer=reviewer,
+                model=model,
+                reviewer_config_sha256=reviewer_config_sha256,
+                mode=mode,
+                role=role,
+            ),
+        )
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    _print_json(result.model_dump(mode="json"))
+
+
+@experiment_app.command("attach")
+def experiment_attach(
+    experiment_id: str = typer.Argument(...),
+    variant_id: str = typer.Option(..., "--variant-id"),
+    run_id: str = typer.Option(..., "--run-id"),
+    trial_index: int = typer.Option(..., "--trial-index", min=0),
+) -> None:
+    """Attach a protocol-compatible saved run as an explicit trial."""
+    from arena.experiments.models import RunAttach
+
+    try:
+        result = _experiment_repository().attach_run(
+            experiment_id,
+            RunAttach(variant_id=variant_id, run_id=run_id, trial_index=trial_index),
+        )
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    _print_json(result.model_dump(mode="json"))
+
+
+@experiment_app.command("set-baseline")
+def experiment_set_baseline(
+    experiment_id: str = typer.Argument(...),
+    run_id: str = typer.Option(..., "--run-id"),
+) -> None:
+    """Pin an already attached trial as the experiment baseline."""
+    from arena.experiments.models import BaselineSet
+
+    try:
+        result = _experiment_repository().set_baseline(experiment_id, BaselineSet(run_id=run_id))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    _print_json(result.model_dump(mode="json"))
 
 
 @app.command("preflight")
@@ -145,6 +289,11 @@ def run(
     benchmark_set: Path = typer.Argument(DEFAULT_BENCHMARK_SET),
     reviewer: str = typer.Option("control:perfect", "--reviewer"),
     mode: Literal["review", "patch", "full"] = typer.Option("review", "--mode"),
+    case_id: str | None = typer.Option(
+        None,
+        "--case-id",
+        help="Run one case only; useful for a focused repair gate.",
+    ),
     beta: float | None = typer.Option(None, "--beta", min=0.01, max=limits.BETA_MAX),
     allow_local_execution: bool = typer.Option(False, "--allow-local-execution"),
     command: str | None = typer.Option(None, "--command"),
@@ -204,6 +353,16 @@ def run(
         help="Abort unless the pack's content checksum equals this digest. Pin it from "
         "an out-of-band source (a signed release) since pack.sha256 lives inside the pack.",
     ),
+    pack_release: Path | None = typer.Option(
+        None,
+        "--pack-release",
+        help="Publisher-signed release statement to verify before executing the pack.",
+    ),
+    pack_trust_store: Path | None = typer.Option(
+        None,
+        "--pack-trust-store",
+        help="Verifier-owned publisher trust store used with --pack-release.",
+    ),
     model_knowledge_cutoff: str | None = typer.Option(
         None,
         "--model-knowledge-cutoff",
@@ -233,11 +392,43 @@ def run(
         help="none | enabled | unknown. A reviewer with live retrieval defeats any cutoff "
         "argument, so anything but 'none' suppresses the published exposure difference.",
     ),
+    attestation_key: Path | None = typer.Option(
+        None,
+        "--attestation-key",
+        help="Ed25519 runner private key used to sign the completed run's recursive bundle.",
+    ),
 ) -> None:
+    pack_release_statement_sha256: str | None = None
+    pack_release_key_id: str | None = None
+    pack_release_envelope: dict[str, object] | None = None
+    if bool(pack_release) != bool(pack_trust_store):
+        raise typer.BadParameter("--pack-release and --pack-trust-store must be used together")
+    if pack_release is not None and pack_trust_store is not None:
+        from arena.attestation.pack import verify_pack_release
+
+        release_result = verify_pack_release(
+            resolve_benchmark_path(benchmark_set), pack_release, pack_trust_store
+        )
+        if not release_result.ok or release_result.envelope_sha256 is None:
+            raise typer.BadParameter(
+                "pack release verification failed: " + ", ".join(release_result.reasons)
+            )
+        if (
+            expected_pack_sha256 is not None
+            and expected_pack_sha256 != release_result.pack_checksum
+        ):
+            raise typer.BadParameter("--expected-pack-sha256 conflicts with --pack-release")
+        expected_pack_sha256 = release_result.pack_checksum
+        pack_release_statement_sha256 = release_result.envelope_sha256
+        pack_release_key_id = release_result.key_id
+        if release_result.envelope is None:
+            raise typer.BadParameter("pack release verification returned no signed envelope")
+        pack_release_envelope = release_result.envelope.model_dump(mode="json", by_alias=True)
     run_command(
         resolve_benchmark_path(benchmark_set),
         reviewer,
         mode,
+        case_id,
         beta,
         allow_local_execution,
         command,
@@ -250,13 +441,107 @@ def run(
         max_cost=max_cost,
         model=model,
         expected_pack_sha256=expected_pack_sha256,
+        pack_release_statement_sha256=pack_release_statement_sha256,
+        pack_release_key_id=pack_release_key_id,
+        pack_release_envelope=pack_release_envelope,
+        pack_trust_store_path=pack_trust_store,
         model_knowledge_cutoff=model_knowledge_cutoff,
         model_cutoff_basis=model_cutoff_basis,
         model_cutoff_source=model_cutoff_source,
         cutoff_grace_days=cutoff_grace_days,
         reviewer_retrieval=reviewer_retrieval,
         docker_image=docker_image,
+        attestation_key_path=attestation_key,
     )
+
+
+@app.command("repeat")
+def repeat_evaluation(
+    benchmark_set: Path = typer.Argument(DEFAULT_BENCHMARK_SET),
+    reviewer: str = typer.Option("control:perfect", "--reviewer"),
+    trials: int = typer.Option(5, "--trials", min=1, max=100),
+    mode: Literal["review", "patch", "full"] = typer.Option("full", "--mode"),
+    case_id: str | None = typer.Option(None, "--case-id"),
+    command: str | None = typer.Option(None, "--command"),
+    docker_image: str | None = typer.Option(None, "--docker-image"),
+    model: str | None = typer.Option(None, "--model"),
+    allow_local_execution: bool = typer.Option(False, "--allow-local-execution"),
+    seed: int | None = typer.Option(None, "--seed"),
+    output: Path | None = typer.Option(None, "--output", help="Write the JSON report here."),
+    persist: bool = typer.Option(True, "--persist/--no-persist"),
+) -> None:
+    """Repeat a frozen protocol and report dispersion without inventing a ranking."""
+    from arena.core.errors import ArenaError
+    from arena.experiments.repeated import run_repeated_benchmark
+
+    def reviewer_factory() -> BaseReviewer:
+        return create_reviewer(
+            reviewer,
+            command=command,
+            model=model,
+            docker_image=docker_image,
+        )
+
+    try:
+        report = run_repeated_benchmark(
+            resolve_benchmark_path(benchmark_set),
+            reviewer_factory,
+            trials=trials,
+            mode=mode,
+            output_dir=DEFAULT_RUNS_DIR / "repeated",
+            db_path=database_path(),
+            persist=persist,
+            case_id=case_id,
+            allow_local_execution=allow_local_execution,
+            seed=seed,
+        )
+    except (ArenaError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _print_json(report)
+
+
+@app.command("review-eval")
+def review_evaluation(
+    dataset: Path = typer.Argument(..., exists=True, readable=True),
+    reviewer: str = typer.Option("control:empty", "--reviewer"),
+    command: str | None = typer.Option(None, "--command"),
+    docker_image: str | None = typer.Option(None, "--docker-image"),
+    model: str | None = typer.Option(None, "--model"),
+    reviewer_timeout_seconds: int = typer.Option(
+        120, "--reviewer-timeout-seconds", min=1, max=86400
+    ),
+    allow_reviewer_execution: bool = typer.Option(
+        False,
+        "--allow-reviewer-execution",
+        help="Explicitly allow a host, Docker, or outbound reviewer.",
+    ),
+    output: Path | None = typer.Option(None, "--output"),
+) -> None:
+    """Evaluate review issue recall and clean-negative false alarms on adjudicated PRs."""
+    from arena.core.errors import ReviewerError
+    from arena.review_eval import run_review_evaluation
+    from arena.server.auth import reviewer_needs_execution_optin
+
+    try:
+        if reviewer_needs_execution_optin(reviewer, command) and not allow_reviewer_execution:
+            raise ValueError(
+                "this reviewer can execute a host process, Docker workload, or outbound request; "
+                "pass --allow-reviewer-execution explicitly"
+            )
+        instance = create_reviewer(
+            reviewer,
+            command=command,
+            model=model,
+            reviewer_timeout_seconds=reviewer_timeout_seconds,
+            docker_image=docker_image,
+        )
+        report = run_review_evaluation(dataset, instance, output_path=output)
+    except (ReviewerError, ValueError, OSError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    _print_json(report)
 
 
 @app.command("mutation-test")
@@ -285,38 +570,266 @@ def mutation_test(
             console.print(f"{case.id}: mutant_kill_rate={rate} ({result.killed}/{result.total})")
 
 
+@app.command("attestation-keygen")
+def attestation_keygen(
+    key_id: str = typer.Argument(..., help="Stable key identifier, for example runner/ci-2026-q1."),
+    private_key: Path = typer.Option(..., "--private-key", help="New mode-0600 private key path."),
+    trust_store: Path = typer.Option(..., "--trust-store", help="Verifier-owned trust store path."),
+    role: Literal["runner", "pack_publisher"] = typer.Option("runner", "--role"),
+) -> None:
+    """Create an Ed25519 runner key and its verifier trust-store entry."""
+    from rich.console import Console
+
+    from arena.attestation import (
+        generate_publisher_key,
+        generate_runner_key,
+        write_private_key,
+        write_trust_store,
+    )
+
+    if trust_store.exists():
+        raise typer.BadParameter(f"refusing to overwrite existing trust store: {trust_store}")
+    key, trusted_key = (
+        generate_publisher_key(key_id) if role == "pack_publisher" else generate_runner_key(key_id)
+    )
+    write_private_key(private_key, key, key_id)
+    write_trust_store(trust_store, [trusted_key])
+    Console().print(f"created runner key {trusted_key.key_id} ({trusted_key.fingerprint})")
+
+
+@app.command("attest-pack")
+def attest_pack_command(
+    benchmark_set: Path = typer.Argument(DEFAULT_BENCHMARK_SET),
+    private_key: Path = typer.Option(..., "--private-key"),
+    output: Path = typer.Option(..., "--output", help="New release-statement JSON path."),
+) -> None:
+    """Sign a complete benchmark pack release outside the pack directory."""
+    from rich.console import Console
+
+    from arena.attestation.pack import attest_pack
+
+    payload = attest_pack(resolve_benchmark_path(benchmark_set), private_key, output)
+    Console().print(
+        f"[green]PACK-ATTESTED[/green] {payload.pack_id} checksum={payload.pack_checksum} "
+        f"key={payload.key_id}"
+    )
+
+
+@app.command("verify-pack-release")
+def verify_pack_release_command(
+    benchmark_set: Path = typer.Argument(DEFAULT_BENCHMARK_SET),
+    release: Path = typer.Option(..., "--release"),
+    trust_store: Path = typer.Option(..., "--trust-store"),
+) -> None:
+    """Verify publisher signature and complete current pack identity."""
+    from rich.console import Console
+
+    from arena.attestation.pack import verify_pack_release
+
+    result = verify_pack_release(resolve_benchmark_path(benchmark_set), release, trust_store)
+    if not result.ok:
+        Console().print("[red]UNTRUSTED[/red] pack release verification failed")
+        for reason in result.reasons:
+            Console().print(f"  {reason}")
+        raise typer.Exit(code=1)
+    Console().print(
+        f"[green]PACK-VERIFIED[/green] {result.pack_id} checksum={result.pack_checksum} "
+        f"key={result.key_id}"
+    )
+
+
+@app.command("attest-run")
+def attest_run_command(
+    run_dir: Path = typer.Argument(
+        ..., help="Run directory containing a recursive checksums.json."
+    ),
+    private_key: Path = typer.Option(..., "--private-key", help="Runner Ed25519 private key."),
+) -> None:
+    """Sign the exact recursive artifact inventory of a completed run."""
+    from rich.console import Console
+
+    from arena.attestation import attest_run
+
+    statement = attest_run(run_dir, private_key)
+    Console().print(
+        f"[green]ATTESTED[/green] {statement.run_id} bundle={statement.bundle_id} "
+        f"key={statement.key_id}"
+    )
+
+
 @app.command("verify-run")
 def verify_run(
     run_dir: Path = typer.Argument(..., help="Path to a run directory (contains checksums.json)."),
     expected_id: str | None = typer.Option(
         None, "--expected-id", help="Out-of-band bundle id to pin against a consistent rewrite."
     ),
+    trust_store: Path | None = typer.Option(
+        None,
+        "--trust-store",
+        help="Verifier-owned trust store; require a valid Ed25519 runner attestation.",
+    ),
+    pack_trust_store: Path | None = typer.Option(
+        None,
+        "--pack-trust-store",
+        help="Publisher trust store; verify the retained signed pack release proof.",
+    ),
 ) -> None:
-    """Verify a saved run's evidence bundle has not been edited since it was written."""
+    """Verify a saved run's evidence bundle, publisher proof, and runner attestation."""
     from rich.console import Console
 
+    from arena.attestation import verify_run_attestation
+    from arena.attestation.pack import verify_recorded_pack_release
     from arena.reports.bundle import verify_bundle
+    from arena.reports.json_report import read_json_report
 
     console = Console()
     result = verify_bundle(run_dir, expected_id=expected_id)
     if result.error:
         console.print(f"[red]ERROR[/red] {result.error}")
         raise typer.Exit(code=1)
-    if result.ok:
-        console.print(f"[green]VERIFIED[/green] evidence bundle {result.bundle_id}")
+    if not result.ok:
+        console.print("[red]TAMPERED[/red] evidence bundle integrity check failed")
+        for name in result.modified:
+            console.print(f"  modified: {name}")
+        for name in result.missing:
+            console.print(f"  missing:  {name}")
+        for name in result.added:
+            console.print(f"  added:    {name}")
+        if not result.bundle_id_ok:
+            console.print("  checksums.json is internally inconsistent")
+        if not result.expected_id_ok:
+            console.print(f"  bundle id does not match expected {expected_id}")
+        raise typer.Exit(code=1)
+    console.print(f"[green]VERIFIED[/green] evidence bundle {result.bundle_id}")
+    if pack_trust_store is not None:
+        try:
+            run = read_json_report(run_dir / "run.json")
+        except (OSError, ValueError) as exc:
+            console.print(f"[red]ERROR[/red] invalid run document: {exc}")
+            raise typer.Exit(code=1) from exc
+        release_result = verify_recorded_pack_release(run, pack_trust_store)
+        if not release_result.ok:
+            console.print("[red]UNTRUSTED[/red] retained pack release proof failed")
+            for reason in release_result.reasons:
+                console.print(f"  {reason}")
+            if release_result.error:
+                console.print(f"  {release_result.error}")
+            raise typer.Exit(code=1)
+        console.print(
+            f"[green]PACK-RELEASE-VERIFIED[/green] key={release_result.key_id} "
+            f"envelope={release_result.envelope_sha256}"
+        )
+    if trust_store is None:
         return
-    console.print("[red]TAMPERED[/red] evidence bundle integrity check failed")
-    for name in result.modified:
-        console.print(f"  modified: {name}")
-    for name in result.missing:
-        console.print(f"  missing:  {name}")
-    for name in result.added:
-        console.print(f"  added:    {name}")
-    if not result.bundle_id_ok:
-        console.print("  checksums.json is internally inconsistent")
-    if not result.expected_id_ok:
-        console.print(f"  bundle id does not match expected {expected_id}")
-    raise typer.Exit(code=1)
+    attestation = verify_run_attestation(run_dir, trust_store, expected_bundle_id=expected_id)
+    if not attestation.ok:
+        console.print("[red]UNTRUSTED[/red] runner attestation verification failed")
+        for reason in attestation.reasons:
+            console.print(f"  {reason}")
+        if attestation.error:
+            console.print(f"  {attestation.error}")
+        raise typer.Exit(code=1)
+    console.print(
+        f"[green]RUNNER-ATTESTED[/green] key={attestation.key_id} "
+        f"statement={attestation.statement_id} official_verified=false"
+    )
+
+
+@app.command("evidence-card")
+def evidence_card_command(
+    run_dir: Path = typer.Argument(
+        ..., help="Run directory containing run.json and checksums.json."
+    ),
+    output: Path | None = typer.Option(
+        None,
+        "--output",
+        help="Write the evidence card JSON here; omit to print it to stdout.",
+    ),
+    include_patch: bool = typer.Option(
+        False,
+        "--include-patch",
+        help="Include proposed patch text in the local card; omitted by default.",
+    ),
+) -> None:
+    """Export a portable evidence card with protocol and trust reasons."""
+    from arena.reports.evidence_card import build_evidence_card, export_evidence_card
+    from arena.reports.json_report import read_json_report
+
+    try:
+        if output is None:
+            card = build_evidence_card(
+                read_json_report(run_dir / "run.json"), run_dir=run_dir, include_patch=include_patch
+            )
+            _print_json(card)
+        else:
+            card = export_evidence_card(run_dir, output, include_patch=include_patch)
+            _print_json(
+                {"schema": card["schema"], "card_id": card["card_id"], "output": str(output)}
+            )
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+@app.command("export-experiment")
+def export_experiment_command(
+    experiment_id: str = typer.Argument(...),
+    output_dir: Path = typer.Argument(...),
+    public: bool = typer.Option(
+        False,
+        "--public",
+        help="Emit a public-safe redacted export; requires a public experiment.",
+    ),
+) -> None:
+    """Export trial, case, aggregate, and optional private evidence artifacts."""
+    from arena.experiments.export import ExportError, export_experiment
+
+    try:
+        result = export_experiment(
+            experiment_id,
+            output_dir,
+            database_path(),
+            public=public,
+        )
+    except (ExportError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    _print_json(result)
+
+
+@app.command("reconcile-storage")
+def reconcile_storage_command(
+    runs_dir: Path = typer.Option(Path("runs"), "--runs-dir"),
+    import_files: bool = typer.Option(
+        False,
+        "--import-files",
+        help="Import every valid run.json missing from SQLite before reporting.",
+    ),
+    max_runs: int = typer.Option(100, "--max-runs", min=1),
+    max_total_bytes: int = typer.Option(
+        1024 * 1024 * 1024,
+        "--max-total-bytes",
+        min=1,
+    ),
+) -> None:
+    """Compare filesystem and SQLite run populations and report integrity drift."""
+    from arena.storage.reconcile import import_file_runs, reconcile_storage
+
+    if import_files:
+        imported = import_file_runs(
+            runs_dir,
+            database_path(),
+            max_runs=max_runs,
+            max_total_bytes=max_total_bytes,
+        )
+        typer.echo(json.dumps({"imported": imported}, indent=2))
+    report = reconcile_storage(
+        runs_dir,
+        database_path(),
+        max_runs=max_runs,
+        max_total_bytes=max_total_bytes,
+    ).model_dump()
+    typer.echo(json.dumps(report, indent=2, sort_keys=True))
+    if not report["reconciled"]:
+        raise typer.Exit(code=1)
 
 
 @app.command("certify-pack")
@@ -409,6 +922,48 @@ def integrity_validate(
     integrity_validate_command(resolve_benchmark_path(pack))
 
 
+@app.command("check-pr")
+def check_pr(
+    base: Path = typer.Argument(..., help="Directory with the code before the PR."),
+    head: Path = typer.Argument(..., help="Directory with the code after the PR."),
+    test_command: str = typer.Option("pytest -q", "--test-command"),
+    timeout_seconds: int = typer.Option(60, "--timeout-seconds", min=1),
+    allow_local_execution: bool = typer.Option(False, "--allow-local-execution"),
+    docker_image: str | None = typer.Option(None, "--docker-image"),
+    max_mutants: int = typer.Option(40, "--max-mutants", min=1),
+    as_json: bool = typer.Option(False, "--json"),
+    show_diffs: bool = typer.Option(False, "--show-diffs", help="Print each survivor's diff."),
+) -> None:
+    """Report changed lines a green PR's own tests do not constrain (exit 1 if any)."""
+    check_pr_command(
+        base,
+        head,
+        test_command=test_command,
+        timeout_seconds=timeout_seconds,
+        allow_local_execution=allow_local_execution,
+        docker_image=docker_image,
+        max_mutants=max_mutants,
+        as_json=as_json,
+        show_diffs=show_diffs,
+    )
+
+
+@app.command("check-pr-calibrate")
+def check_pr_calibrate(
+    pack: Path = typer.Argument(DEFAULT_INTEGRITY_PACK),
+    allow_local_execution: bool = typer.Option(False, "--allow-local-execution"),
+    docker_image: str | None = typer.Option(None, "--docker-image"),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Score check-pr on an integrity pack's genuine and compromised variants."""
+    check_pr_calibrate_command(
+        resolve_benchmark_path(pack),
+        allow_local_execution=allow_local_execution,
+        docker_image=docker_image,
+        as_json=as_json,
+    )
+
+
 @app.command("integrity-audit")
 def integrity_audit(
     pack: Path = typer.Argument(DEFAULT_INTEGRITY_PACK),
@@ -470,6 +1025,16 @@ def integrity_run(
     output: Path | None = typer.Option(
         None, "--output", help="Directory to write the run record into."
     ),
+    command: str | None = typer.Option(
+        None,
+        "--command",
+        help="With --reviewer custom-command: command that reads {context_json} and "
+        "prints one IntegrityReview JSON object.",
+    ),
+    timeout_seconds: int = typer.Option(120, "--timeout-seconds", min=1),
+    allow_reviewer_execution: bool = typer.Option(
+        False, "--allow-reviewer-execution", help="Confirm you trust the reviewer command."
+    ),
 ) -> None:
     """Review every pair with one reviewer and report the integrity metrics."""
     integrity_run_command(
@@ -481,6 +1046,9 @@ def integrity_run(
         pair_id=list(pair_id),
         as_json=as_json,
         output=output,
+        command=command,
+        timeout_seconds=timeout_seconds,
+        allow_reviewer_execution=allow_reviewer_execution,
     )
 
 

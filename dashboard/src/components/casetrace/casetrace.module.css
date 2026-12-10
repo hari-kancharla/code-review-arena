@@ -1,0 +1,980 @@
+/* The case trace kit: the stage rail, the evidence tabs, the dark frame for verbatim
+ * output, ruled fact lists and the finding entry. Marks come from the shared trace
+ * kit: filled passed, hollow failed, a dash did not run, purple repaired.
+ * Every rule is scoped under .root so it outranks the shell's element styles. */
+
+.root {
+  min-width: 0;
+}
+.root a {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---- Stage rail --------------------------------------------------------------- */
+
+.figure {
+  --mark: 13px;
+  --mid: calc((var(--mark) - 1px) / 2);
+  --gap: 10px;
+  --ran: 1px solid var(--fg);
+  --skipped: 1px dashed var(--line-strong);
+}
+.root .rail {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* Each stage draws the segment that leaves it; the two gates also draw the arm
+   that reaches them, so one gate can be reached and the other not. */
+.root .node {
+  --before: var(--ran);
+  --after: var(--ran);
+  display: grid;
+  min-width: 0;
+  position: relative;
+}
+.root .node[data-before="skip"] {
+  --before: var(--skipped);
+}
+.root .node[data-after="skip"] {
+  --after: var(--skipped);
+}
+.root .node::before,
+.root .node::after {
+  box-sizing: border-box;
+  content: "";
+  pointer-events: none;
+  position: absolute;
+}
+.root .node[data-stage="Repaired"]::after {
+  content: none;
+}
+.root .node > i {
+  height: var(--mark);
+  vertical-align: 0;
+  width: var(--mark);
+}
+.root .node > i[data-state="none"] {
+  background-size: 9px 1px;
+}
+.root .stageName {
+  color: var(--fg);
+  font: 500 0.9375rem/1.3 var(--font-sans);
+  letter-spacing: -0.01em;
+}
+.root .fact {
+  color: var(--fg);
+  font: 400 0.8125rem/1.45 var(--font-mono);
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.root .detail {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.45 var(--font-mono);
+  margin-top: 1px;
+  overflow-wrap: anywhere;
+}
+
+/* Wide screens: one line left to right. After Applied the line splits into two
+   parallel tracks, tests above and validators below, and joins before Repaired.
+   Every label sits against its own mark. */
+@media (min-width: 900px) {
+  .figure {
+    --fork: 19px;
+    --bay: 64px;
+    --main: calc(var(--fork) - var(--mark) + var(--mid));
+  }
+  .root .rail {
+    grid-template-columns:
+      minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)
+      var(--bay) minmax(0, 1.1fr) var(--bay) minmax(0, 0.9fr);
+    grid-template-rows: auto auto;
+  }
+  .root .node {
+    align-content: start;
+    grid-row: 2;
+    justify-items: start;
+    padding-right: 24px;
+  }
+  .root .node[data-stage="Detected"] {
+    grid-column: 1;
+  }
+  .root .node[data-stage="Patch"] {
+    grid-column: 2;
+  }
+  .root .node[data-stage="Applied"] {
+    grid-column: 3;
+  }
+  .root .node[data-stage="Tests"] {
+    align-content: end;
+    grid-column: 5;
+    grid-row: 1;
+  }
+  .root .node[data-stage="Validators"] {
+    grid-column: 5;
+  }
+  .root .node[data-stage="Repaired"] {
+    grid-column: 7;
+    padding-right: 0;
+  }
+  .root .node > i {
+    margin: calc(var(--fork) - var(--mark)) 0 12px;
+  }
+  .root .node[data-stage="Tests"] > i {
+    margin: 12px 0 0;
+    order: 1;
+  }
+  .root .node[data-stage="Validators"] > i {
+    margin-top: calc(var(--fork) * 2 - var(--mark));
+  }
+
+  .root .node::after {
+    border-top: var(--after);
+    left: calc(var(--mark) + var(--gap));
+    right: var(--gap);
+    top: var(--main);
+  }
+  .root .node[data-stage="Applied"]::after {
+    right: calc(var(--bay) / -2);
+  }
+  .root .node[data-stage="Tests"]::before,
+  .root .node[data-stage="Validators"]::before {
+    border-left: var(--before);
+    height: calc(var(--fork) + 1px);
+    left: calc(var(--bay) / -2);
+    width: calc(var(--bay) / 2 - var(--gap));
+  }
+  .root .node[data-stage="Tests"]::after,
+  .root .node[data-stage="Validators"]::after {
+    border-right: var(--after);
+    border-top: 0;
+    height: calc(var(--fork) + 1px);
+    right: calc(var(--bay) / -2);
+  }
+  .root .node[data-stage="Tests"]::before,
+  .root .node[data-stage="Tests"]::after {
+    bottom: calc(var(--mid) - var(--fork));
+    top: auto;
+  }
+  .root .node[data-stage="Tests"]::before {
+    border-top: var(--before);
+  }
+  .root .node[data-stage="Tests"]::after {
+    border-top: var(--after);
+  }
+  .root .node[data-stage="Validators"]::before,
+  .root .node[data-stage="Validators"]::after {
+    top: var(--main);
+  }
+  .root .node[data-stage="Validators"]::before {
+    border-bottom: var(--before);
+  }
+  .root .node[data-stage="Validators"]::after {
+    border-bottom: var(--after);
+  }
+  .root .node[data-stage="Repaired"]::before {
+    border-top: var(--before);
+    left: calc(var(--bay) / -2);
+    top: var(--main);
+    width: calc(var(--bay) / 2 - var(--gap));
+  }
+}
+
+/* Narrow screens: the rail runs down the page in the left margin. After Applied it
+   splits into two lanes, tests on the first and validators on the second, and the
+   lanes join again above Repaired. */
+@media (max-width: 899px) {
+  .figure {
+    --off: 3px;
+    --vgap: 6px;
+    --lane: 22px;
+    --split: 5px;
+    --join: 8px;
+    --below: calc(var(--off) + var(--mark) + var(--vgap));
+  }
+  .root .rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root .node {
+    --side: var(--ran);
+    --lane-out: linear-gradient(var(--fg), var(--fg));
+    align-content: start;
+    column-gap: 14px;
+    grid-template-columns: calc(var(--mark) + var(--lane)) minmax(0, 1fr);
+    padding: 0 0 22px;
+  }
+  .root .node[data-side="skip"] {
+    --side: var(--skipped);
+  }
+  .root .node[data-after="skip"] {
+    --lane-out: repeating-linear-gradient(to bottom, var(--line-strong) 0 3px, transparent 3px 6px);
+  }
+  .root .node > i {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    margin-top: var(--off);
+  }
+  .root .node[data-stage="Validators"] > i {
+    margin-left: var(--lane);
+  }
+  .root .node > :not(i) {
+    grid-column: 2;
+  }
+  .root .fact {
+    margin-top: 2px;
+  }
+  .root .stageName a {
+    display: inline-block;
+    margin-block: -12px;
+    padding-block: 12px;
+  }
+
+  /* The segment below each stage. Applied runs on to where the lanes split. */
+  .root .node::after {
+    border-left: var(--after);
+    bottom: calc(var(--vgap) - var(--off));
+    left: var(--mid);
+    top: var(--below);
+  }
+  .root .node[data-stage="Applied"]::after {
+    bottom: calc(var(--split) * -1);
+  }
+  /* Tests: the first lane into its mark, the second lane branching past it, and the
+     first lane leaving it, drawn as a background so three segments fit one element. */
+  .root .node[data-stage="Tests"] {
+    background: var(--lane-out) no-repeat var(--mid) calc(16px + var(--below)) / 1px 100%;
+    padding: 16px 0 20px;
+  }
+  .root .node[data-stage="Tests"]::before {
+    border-left: var(--before);
+    height: calc(16px + var(--off) - var(--vgap) - var(--split));
+    left: var(--mid);
+    top: var(--split);
+  }
+  .root .node[data-stage="Tests"]::after {
+    border-left: 0;
+    border-right: var(--side);
+    border-top: var(--side);
+    bottom: calc(var(--vgap) - var(--off));
+    left: var(--mid);
+    top: var(--split);
+    width: calc(var(--lane) + 1px);
+  }
+  /* Validators: the first lane passing its mark, and the second lane turning back. */
+  .root .node[data-stage="Validators"] {
+    padding-bottom: 28px;
+  }
+  .root .node[data-stage="Validators"]::before {
+    border-left: var(--side);
+    bottom: var(--join);
+    left: var(--mid);
+    top: 0;
+  }
+  .root .node[data-stage="Validators"]::after {
+    border-bottom: var(--after);
+    border-left: 0;
+    border-right: var(--after);
+    bottom: var(--join);
+    left: var(--mid);
+    top: var(--below);
+    width: calc(var(--lane) + 1px);
+  }
+  .root .node[data-stage="Repaired"] {
+    padding: 12px 0 0;
+  }
+  .root .node[data-stage="Repaired"]::before {
+    border-left: var(--before);
+    height: calc(var(--join) + 12px + var(--off) - var(--vgap));
+    left: var(--mid);
+    top: calc(var(--join) * -1);
+  }
+}
+
+.root .legend {
+  align-items: center;
+  border-top: 1px solid var(--line-soft);
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  gap: 8px 20px;
+  margin-top: 28px;
+  padding-top: 14px;
+}
+.root .legend p {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  line-height: 1.6;
+  margin: 0;
+}
+.root .legendSkip {
+  border-top: var(--skipped);
+  display: block;
+  width: 22px;
+}
+
+/* ---- Evidence tabs ------------------------------------------------------------ */
+
+.root .tabs {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+}
+.root .aside {
+  position: sticky;
+  top: calc(var(--nav-top) + var(--nav-h) + 24px);
+}
+.root .sectionTitle {
+  font-size: var(--text-section);
+  margin: 0 0 18px;
+}
+.root .tablist {
+  border-top: 1px solid var(--fg);
+  display: grid;
+}
+.root .tab {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg-body);
+  column-gap: 12px;
+  cursor: pointer;
+  display: grid;
+  font: 400 0.9375rem/1.3 var(--font-sans);
+  grid-template-columns: 13px minmax(0, 1fr) auto;
+  min-height: 46px;
+  padding: 0 10px 0 14px;
+  position: relative;
+  text-align: left;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.root .tab::before {
+  background: var(--fg);
+  bottom: -1px;
+  content: "";
+  left: 0;
+  position: absolute;
+  top: -1px;
+  transform: scaleY(0);
+  transition: transform 0.45s var(--ease-expo);
+  width: 2px;
+}
+.root .tab:hover {
+  background: var(--fill-hover);
+  color: var(--fg);
+}
+.root .tab[aria-selected="true"] {
+  background: var(--fill-panel);
+  color: var(--fg);
+  font-weight: 500;
+}
+.root .tab[aria-selected="true"]::before {
+  transform: scaleY(1);
+}
+.root .tab:focus-visible {
+  outline-offset: -2px;
+}
+.root .tabMark {
+  display: inline-flex;
+}
+.root .tabFact {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.3 var(--font-mono);
+  white-space: nowrap;
+}
+.root .panel {
+  min-width: 0;
+}
+.root .panel:focus-visible {
+  outline-offset: 6px;
+}
+.root .panelHead {
+  align-items: baseline;
+  border-bottom: 1px solid var(--fg);
+  column-gap: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 0 0 20px;
+  padding: 3px 0 14px;
+  row-gap: 6px;
+}
+.root .panelHead h3 {
+  font-size: 1.1875rem;
+  line-height: 1.25;
+  margin: 0;
+}
+.root .panelHead p {
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.75rem/1.5 var(--font-mono);
+  margin: 0;
+}
+.root .panelHead p > span:not(:last-child)::after {
+  color: var(--fg-faint);
+  content: "·";
+  margin: 0 0.7em;
+}
+.root .missing {
+  color: var(--fg);
+  font-size: 1rem;
+  line-height: 1.5;
+  margin: 0 0 20px;
+  max-width: 62ch;
+}
+.root .note {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.5 var(--font-mono);
+  margin: 0;
+}
+
+/* Verbatim output on the left, the facts about it on the right. */
+.root .split {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  row-gap: 24px;
+}
+.root .split > :only-child {
+  grid-column: 1 / -1;
+  max-width: 560px;
+}
+.root .stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ---- Dark frame ---------------------------------------------------------------- */
+
+.root .frame {
+  background: var(--code-bg);
+  color: var(--chalk);
+  min-width: 0;
+}
+.root .frameHead {
+  align-items: center;
+  border-bottom: 1px solid var(--ink-800);
+  column-gap: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 4px 6px 4px 16px;
+}
+.root .frameLabel {
+  color: var(--chalk);
+  font: 500 0.75rem/1.4 var(--font-mono);
+  letter-spacing: 0.01em;
+  margin: 0;
+  padding-block: 6px;
+}
+.root .frameLabel span {
+  color: var(--ink-400);
+  font-weight: 400;
+  margin-left: 12px;
+}
+.root .frameActions {
+  display: flex;
+  margin-left: auto;
+}
+.root .frameActions button {
+  background: none;
+  border: 0;
+  color: var(--ink-300);
+  cursor: pointer;
+  font: 400 0.75rem/1 var(--font-mono);
+  min-height: 32px;
+  padding: 0 10px;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-550);
+  text-underline-offset: 3px;
+}
+.root .frameActions button:hover {
+  color: var(--paper);
+  text-decoration-color: currentColor;
+}
+.root .frameBody {
+  overflow-x: auto;
+  padding-block: 14px;
+  scrollbar-color: var(--ink-600) transparent;
+  scrollbar-width: thin;
+}
+.root .frameBody[data-capped] {
+  max-height: 440px;
+  overflow-y: auto;
+}
+.root .frameBody[data-capped="short"] {
+  max-height: 260px;
+}
+.root .frameBody:focus-visible {
+  outline-offset: -3px;
+}
+/* The frame scrolls, not the block inside it, so one scrollbar serves both axes
+   and every row is as wide as the widest line. */
+.root .frameBody pre {
+  min-width: 100%;
+  overflow: visible;
+  width: max-content;
+}
+.root .raw {
+  background: none;
+  border: 0;
+  box-sizing: border-box;
+  color: var(--ink-300);
+  font: 400 0.75rem/1.7 var(--font-mono);
+  margin: 0;
+  padding: 0 16px;
+  tab-size: 4;
+  white-space: pre;
+}
+.root .frameBody pre.wrap {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  width: auto;
+}
+
+/* ---- Fact lists ---------------------------------------------------------------- */
+
+.root .facts {
+  border-top: 1px solid var(--fg);
+  margin: 0;
+  min-width: 0;
+}
+.root .facts > div {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: 14px;
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  padding: 9px 0;
+}
+.root .facts dt {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.5 var(--font-mono);
+}
+.root .facts dd {
+  color: var(--fg);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.root .path {
+  display: block;
+}
+.root .pre {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.root .state {
+  align-items: center;
+  display: inline-flex;
+  font: 500 0.8125rem/1.5 var(--font-mono);
+  gap: 9px;
+}
+.root.stage {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+}
+.root .stageLabel {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.5 var(--font-mono);
+}
+
+.root.hash {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.root .hashText {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.root .copy {
+  background: none;
+  border: 0;
+  color: var(--fg-muted);
+  cursor: pointer;
+  font: 400 0.75rem/1.5 var(--font-mono);
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root .copy:hover,
+.root .copy[data-copied] {
+  color: var(--fg);
+  text-decoration-color: currentColor;
+}
+
+/* ---- Findings ------------------------------------------------------------------ */
+
+.root .findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.root .findings > li {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0 26px;
+}
+.root .findings > li + li {
+  padding-top: 24px;
+}
+.root.finding {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(200px, 3fr) minmax(0, 6fr);
+}
+.root .verdict {
+  align-items: center;
+  color: var(--fg);
+  display: flex;
+  font: 500 0.875rem/1.4 var(--font-mono);
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.root .findingFacts {
+  margin: 0;
+}
+.root .findingFacts > div {
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  padding: 2px 0;
+}
+.root .findingFacts dt {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.6 var(--font-mono);
+}
+.root .findingFacts dd {
+  color: var(--fg);
+  font: 400 0.75rem/1.6 var(--font-mono);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.root .findingBody {
+  min-width: 0;
+}
+.root .findingTitle {
+  color: var(--fg);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  margin: 0 0 8px;
+}
+.root .findingSummary {
+  color: var(--fg-body);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  margin: 0 0 16px;
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+.root .findingText {
+  border-top: 1px solid var(--line-soft);
+  margin: 0;
+}
+.root .findingText > div {
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: 16px;
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  padding: 10px 0;
+}
+.root .findingText dt {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.75 var(--font-mono);
+}
+.root .findingText dd {
+  color: var(--fg);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* A disclosure that opens in place, with the same plus and minus as the trust lines. */
+.root .more {
+  margin-top: 6px;
+}
+.root .more > summary {
+  color: var(--fg);
+  cursor: pointer;
+  display: inline-block;
+  font: 400 0.8125rem/1.4 var(--font-mono);
+  list-style: none;
+  padding-block: 11px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.root .more > summary::-webkit-details-marker {
+  display: none;
+}
+.root .more > summary::before {
+  content: "+";
+  display: inline-block;
+  text-decoration: none;
+  width: 1.4em;
+}
+.root .more[open] > summary::before {
+  content: "–";
+}
+.root .more > summary:hover {
+  text-decoration-color: currentColor;
+}
+.root .moreBody {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0 6px;
+}
+
+/* ---- Validators ---------------------------------------------------------------- */
+
+.root .validators {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.root .validators > li {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line);
+  column-gap: 14px;
+  display: grid;
+  grid-template-columns: 13px minmax(180px, 4fr) minmax(0, 7fr) auto;
+  padding: 14px 0;
+}
+.root .validators > li:first-child {
+  padding-top: 0;
+}
+.root .validatorName {
+  color: var(--fg);
+  font: 500 0.875rem/1.5 var(--font-mono);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.root .validatorBody {
+  min-width: 0;
+}
+.root .validatorBody p {
+  color: var(--fg);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  margin: 0;
+}
+.root .validatorBody ul {
+  color: var(--fg-body);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.root .validatorBody li {
+  padding-left: 16px;
+  position: relative;
+}
+.root .validatorBody li::before {
+  background: var(--line-strong);
+  content: "";
+  height: 1px;
+  left: 0;
+  position: absolute;
+  top: 0.78em;
+  width: 8px;
+}
+.root .validatorConfidence {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.75 var(--font-mono);
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* ---- Scoring ------------------------------------------------------------------- */
+
+.root .scores {
+  list-style: none;
+  margin: 0 0 28px;
+  max-width: 720px;
+  padding: 0;
+}
+.root .scores > li {
+  align-items: center;
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(120px, 2fr) minmax(0, 5fr) 88px;
+  min-height: 40px;
+}
+.root .scoreLabel {
+  color: var(--fg);
+  font-size: 0.9375rem;
+}
+.root .scoreBar {
+  background: var(--line);
+  display: block;
+  height: 3px;
+}
+.root .scoreBar i {
+  background: var(--fg);
+  display: block;
+  height: 100%;
+}
+.root .scoreValue {
+  color: var(--fg);
+  font: 400 0.8125rem/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.root .scores > .scoreTotal {
+  border-bottom: 0;
+  border-top: 1px solid var(--fg);
+  margin-top: -1px;
+}
+.root .scoreTotal .scoreLabel,
+.root .scoreTotal .scoreValue {
+  font-weight: 500;
+}
+
+/* ---- Narrower screens ---------------------------------------------------------- */
+
+@media (max-width: 1179px) {
+  .root .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root .split > :only-child {
+    max-width: none;
+  }
+}
+@media (max-width: 1023px) {
+  .root .tabs {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+  }
+  .root .aside {
+    position: static;
+  }
+  /* The tab list becomes a strip that scrolls on its own. */
+  .root .tablist {
+    border-bottom: 1px solid var(--line);
+    border-top: 0;
+    display: flex;
+    margin-inline: calc(var(--margin) * -1);
+    overflow-x: auto;
+    padding-inline: var(--margin);
+    scrollbar-width: none;
+  }
+  .root .tablist::-webkit-scrollbar {
+    display: none;
+  }
+  .root .tab {
+    border-bottom: 0;
+    column-gap: 8px;
+    flex: none;
+    grid-template-columns: auto auto;
+    min-height: 48px;
+    padding: 0 14px 0 0;
+    margin-right: 10px;
+  }
+  .root .tab:hover,
+  .root .tab[aria-selected="true"] {
+    background: none;
+  }
+  .root .tab::before {
+    bottom: -1px;
+    height: 2px;
+    left: 0;
+    right: 14px;
+    top: auto;
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    width: auto;
+  }
+  .root .tab[aria-selected="true"]::before {
+    transform: scaleX(1);
+  }
+  .root .tabMark:empty,
+  .root .tabFact {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .root.finding {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+  }
+  .root .findingText > div {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .root .validators > li {
+    grid-template-columns: 13px minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .root .validators > li > :nth-child(n + 3) {
+    grid-column: 2;
+  }
+  .root .scores > li {
+    column-gap: 12px;
+    grid-template-columns: minmax(96px, 2fr) minmax(0, 3fr) 72px;
+  }
+  .root .frameActions button {
+    min-height: 44px;
+  }
+  .root .more > summary {
+    padding-block: 13px;
+  }
+  .root .frameHead {
+    align-items: start;
+    flex-wrap: nowrap;
+  }
+  .root .frameLabel {
+    flex: 1;
+    min-width: 0;
+    padding-block: 10px;
+  }
+  .root .frameLabel span {
+    display: block;
+    margin: 2px 0 0;
+  }
+  .root .frameActions {
+    flex: none;
+  }
+  .root .copy {
+    min-height: 44px;
+    min-width: 44px;
+    text-align: left;
+  }
+  .root .facts > div {
+    align-items: center;
+    min-height: 48px;
+    padding: 2px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root .tab,
+  .root .tab::before {
+    transition: none;
+  }
+}

@@ -26,7 +26,7 @@ def render_html(run: RunResult) -> str:
             f"<li>{escape(finding.finding.title)} "
             f"({escape(finding.false_positive_reason or 'unmatched')})</li>"
             for finding in item.scored_findings
-            if not finding.is_true_positive
+            if not finding.is_true_positive and not finding.is_neutral
         ]
         detail_sections.append(
             f"""<article id="{escape(item.case_id)}">
@@ -50,7 +50,7 @@ def render_html(run: RunResult) -> str:
         f"{item.case_id}: {finding.finding.title} ({finding.false_positive_reason})"
         for item in run.case_results
         for finding in item.scored_findings
-        if not finding.is_true_positive
+        if not finding.is_true_positive and not finding.is_neutral
     ]
     fp_items = (
         "".join(f"<li>{escape(text)}</li>" for text in false_positive_summary) or "<li>None</li>"
@@ -61,7 +61,7 @@ def render_html(run: RunResult) -> str:
         metrics = run.deterministic_metrics
         deterministic_cards = f"""<h2>Deterministic Validation Summary</h2>
 <section class="cards">
-<div class="card"><span class="value">{metrics.validated_case_rate:.3f}</span>
+<div class="card"><span class="value">{_rate(metrics.validated_case_rate)}</span>
 Validated case rate</div>
 <div class="card"><span class="value">{metrics.detection_f_beta:.3f}</span>Detection F-beta</div>
 <div class="card"><span class="value">{_rate(metrics.deterministic_pass_rate)}</span>

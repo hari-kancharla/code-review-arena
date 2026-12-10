@@ -79,8 +79,16 @@ official rankings.
   consistent snapshot does not make a self-reported run official; the external trust
   anchor is still a pinned, out-of-band expected digest (`--expected-pack-sha256`).
 - Docker "verified path" is exercised in CI's Docker job (sandbox image build,
-  `tests/test_docker_execution.py`, and RealFix seed certification). Reviewer
-  isolation is still missing, so Docker execution does not make a run official.
+  `tests/test_docker_execution.py`, and RealFix seed certification). It is a
+  defense-in-depth compatibility layer, not a complete hostile-code boundary: the
+  daemon, host kernel, bind mounts, and image contents remain in the trust base.
+  Rootless Docker, gVisor/`runsc`, and microVMs are stronger deployment choices
+  to evaluate separately. An operator may explicitly set `ARENA_DOCKER_RUNTIME` to a
+  runtime already registered with Docker; Arena records that choice in run metadata
+  and experiment protocol digests but does not install, probe, or certify it. Arena
+  does not infer stronger isolation from a Docker label, and selecting a runtime does
+  not by itself change leaderboard trust. Reviewer isolation is still missing, so
+  Docker execution does not make a run official.
 - Per-bug repair attribution is suite-level (overstated for multi-bug cases).
 - Snapshot mutation detection bounds the source filesystem at copy time but cannot prove
   the absence of every concurrent-modification race; it fails closed when one is detected.

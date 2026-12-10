@@ -2,8 +2,12 @@
 
 from datetime import datetime
 
+import pytest
+
+from arena.core.errors import StorageError
 from arena.core.models import DeterministicMetrics, RunMetadata, RunResult
-from arena.storage.repository import RunRepository
+from arena.storage.db import SCHEMA_VERSION
+from arena.storage.repository import MAX_RUN_DOCUMENT_BYTES, RunRepository
 
 
 def _metrics(case_rate: float) -> DeterministicMetrics:
@@ -27,6 +31,9 @@ def _run(
     backend: str = "trusted-local",
     externally_verified: bool = False,
     non_exact_output_used: bool | None = False,
+    oracle_reachable: bool | None = False,
+    pack_checksum: str = "a" * 64,
+    reviewer_config_sha256: str = "c" * 64,
     benchmark_set: str = "v1",
 ):
     return RunResult(
@@ -39,9 +46,23 @@ def _run(
         metadata=RunMetadata(
             prompt_version="v1",
             benchmark_version="v1",
+            evaluation_scope="full-pack",
+            git_commit="f" * 40,
+            git_dirty=False,
+            harness_source_sha256="1" * 64,
             pack_digest_externally_verified=externally_verified,
+            pack_release_statement_sha256="d" * 64 if externally_verified else None,
+            pack_release_key_id="publisher/test-1" if externally_verified else None,
+            pack_checksum=pack_checksum,
+            snapshot_manifest_digest=pack_checksum,
+            snapshot_integrity_verified=True,
+            execution_identity_verified=True,
+            reviewer_config_sha256=reviewer_config_sha256,
+            reviewer_containerized=False,
+            metadata_assisted=False,
+            test_assisted=False,
             non_exact_output_used=non_exact_output_used,
-            reviewer_oracle_reachable=False,
+            reviewer_oracle_reachable=oracle_reachable,
         ),
         case_results=[],
         total_score=0.0,
@@ -145,6 +166,122 @@ def test_repository_leaderboard_requires_external_digest(tmp_path):
     assert both == {"self-consistent", "externally-verified"}
 
 
+def test_repository_leaderboard_keeps_distinct_reviewer_configurations(tmp_path):
+    repo = RunRepository(tmp_path / "arena.db")
+    repo.save(
+        _run(
+            "config-a",
+            "same-model",
+            status="complete",
+            backend="docker",
+            externally_verified=True,
+            reviewer_config_sha256="a" * 64,
+        )
+    )
+    repo.save(
+        _run(
+            "config-b",
+            "same-model",
+            status="complete",
+            backend="docker",
+            externally_verified=True,
+            reviewer_config_sha256="b" * 64,
+        )
+    )
+
+    rows = repo.leaderboard()
+    assert {row["run_id"] for row in rows} == {"config-a", "config-b"}
+    assert {row["reviewer_config_sha256"] for row in rows} == {"a" * 64, "b" * 64}
+
+
+def test_repository_leaderboard_keeps_distinct_pack_revisions(tmp_path):
+    repo = RunRepository(tmp_path / "arena.db")
+    repo.save(
+        _run(
+            "old-pack",
+            "same-reviewer",
+            status="complete",
+            backend="docker",
+            externally_verified=True,
+            pack_checksum="a" * 64,
+        )
+    )
+    repo.save(
+        _run(
+            "new-pack",
+            "same-reviewer",
+            status="complete",
+            backend="docker",
+            externally_verified=True,
+            pack_checksum="b" * 64,
+        )
+    )
+
+    rows = repo.leaderboard()
+    assert {row["run_id"] for row in rows} == {"old-pack", "new-pack"}
+    assert {row["pack_checksum"] for row in rows} == {"a" * 64, "b" * 64}
+    assert all(row["history_count"] == 1 for row in rows)
+
+
+def test_repository_leaderboard_marks_oracle_reachable_runs_with_reasons(tmp_path):
+    repo = RunRepository(tmp_path / "arena.db")
+    repo.save(
+        _run(
+            "blind",
+            "blind-reviewer",
+            status="complete",
+            backend="docker",
+            externally_verified=True,
+        )
+    )
+    repo.save(
+        _run(
+            "oracle",
+            "oracle-reviewer",
+            status="complete",
+            backend="docker",
+            externally_verified=True,
+            oracle_reachable=True,
+        )
+    )
+
+    default = {row["model"]: row for row in repo.leaderboard()}
+    assert set(default) == {"blind-reviewer"}
+    included = {row["model"]: row for row in repo.leaderboard(include_unverified=True)}
+    assert included["oracle-reviewer"]["verified"] is False
+    assert included["oracle-reviewer"]["verification_reasons"] == [
+        "reviewer_oracle_reachable_or_unknown"
+    ]
+
+
+def test_repository_leaderboard_rejects_non_boolean_trust_claims(tmp_path):
+    import json
+
+    from arena.storage.db import connect
+
+    db_path = tmp_path / "arena.db"
+    repo = RunRepository(db_path)
+    repo.save(
+        _run(
+            "tampered",
+            "forged",
+            status="complete",
+            backend="docker",
+            externally_verified=True,
+        )
+    )
+    with connect(db_path) as db:
+        raw = json.loads(db.execute("SELECT run_json FROM runs").fetchone()["run_json"])
+        raw["metadata"]["pack_digest_externally_verified"] = "false"
+        db.execute(
+            "UPDATE runs SET run_json = ? WHERE id = ?",
+            (json.dumps(raw), "tampered"),
+        )
+
+    assert repo.leaderboard() == []
+    assert repo.leaderboard(include_unverified=True) == []
+
+
 def test_concurrent_first_touch_migrates_exactly_once(tmp_path):
     """Several connections opening a brand-new database must all succeed.
 
@@ -178,9 +315,22 @@ def test_concurrent_first_touch_migrates_exactly_once(tmp_path):
 
     # The database really is migrated once, and the journal mode still took.
     probe = sqlite3.connect(db_path)
-    assert probe.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert probe.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     assert probe.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     probe.close()
+
+
+def test_static_analysis_on_host_disqualifies_default_policy(tmp_path):
+    from arena.reports.leaderboard import trust_decision_from_run
+
+    run = _run("host-static", "perfect", status="complete", case_rate=1.0).model_copy(
+        update={"static_analysis_backend": "trusted-local"}
+    )
+
+    decision = trust_decision_from_run(run)
+
+    assert decision["eligible"] is False
+    assert "static_analysis_not_docker" in decision["reasons"]
 
 
 def test_list_runs_exposes_validity_so_the_dashboard_can_judge_trust(tmp_path):
@@ -206,3 +356,38 @@ def test_list_runs_exposes_validity_so_the_dashboard_can_judge_trust(tmp_path):
     # The ranked surface still refuses it outright, with or without the flag.
     assert repo.leaderboard() == []
     assert repo.leaderboard(include_unverified=True) == []
+
+
+def test_database_run_json_byte_budget_is_enforced_before_parsing(tmp_path):
+    repository = RunRepository(tmp_path / "arena.db")
+    run = _run("bounded", "model-a", status="complete")
+    repository.save(run)
+
+    with pytest.raises(StorageError, match="byte budget"):
+        repository.leaderboard(scan_limit=10, max_scan_bytes=1)
+    repository.leaderboard(scan_limit=1)
+    repository.save(_run("second", "model-b", status="complete"))
+    with pytest.raises(StorageError, match="scan limit"):
+        repository.leaderboard(scan_limit=1)
+    with pytest.raises(StorageError, match="byte budget"):
+        repository.run_digests(limit=10, max_bytes=1)
+    with pytest.raises(StorageError, match="byte budget"):
+        repository.get("bounded", max_bytes=1)
+
+    from tests.test_comparison import _case
+
+    case = _case("oversized", True)
+    oversized_case = case.model_copy(
+        update={
+            "response": case.response.model_copy(
+                update={"raw_response": "x" * (MAX_RUN_DOCUMENT_BYTES + 1)}
+            )
+        }
+    )
+    oversized = run.model_copy(update={"case_results": [oversized_case]})
+    from arena.reports.json_report import write_json_report
+
+    with pytest.raises(StorageError, match="storage byte limit"):
+        repository.save(oversized)
+    with pytest.raises(StorageError, match="storage byte limit"):
+        write_json_report(oversized, tmp_path / "run.json")

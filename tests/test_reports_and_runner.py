@@ -65,6 +65,66 @@ def test_runner_generates_reports_and_storage(benchmark_dir, tmp_path):
     assert not [item for item in run.case_results if item.test_output]
 
 
+def test_runner_records_the_operator_selected_docker_runtime(benchmark_dir, tmp_path, monkeypatch):
+    monkeypatch.setenv("ARENA_DOCKER_RUNTIME", "runsc")
+    run = run_benchmark(
+        benchmark_dir,
+        ControlReviewer("perfect"),
+        output_dir=tmp_path / "runs",
+        db_path=tmp_path / "arena.db",
+    )
+    assert run.metadata.docker_runtime == "runsc"
+
+
+def test_runtime_failure_makes_patch_run_invalid(benchmark_dir, tmp_path, monkeypatch):
+    from arena.execution.test_executor import TestExecutionRequest, TestExecutionResult
+
+    def unavailable(request: TestExecutionRequest) -> TestExecutionResult:
+        return TestExecutionResult(
+            case_id=request.case_id,
+            ran=False,
+            passed=False,
+            execution_mode="docker",
+            error="docker_runtime_unavailable",
+        )
+
+    monkeypatch.setattr(
+        "arena.benchmark.benchmark_runner.TestExecutor.execute",
+        lambda self, request: unavailable(request),
+    )
+    run = run_benchmark(
+        benchmark_dir,
+        ControlReviewer("perfect_patch"),
+        output_dir=tmp_path / "runs",
+        db_path=tmp_path / "arena.db",
+        mode="full",
+        allow_local_execution=True,
+    )
+
+    assert run.run_status == "invalid"
+    assert run.completed_case_count < run.eligible_case_count
+    assert run.coverage_rate < 1.0
+    assert any(case.execution_unavailable for case in run.case_results)
+
+
+def test_runner_can_gate_one_case(benchmark_dir, tmp_path):
+    selected_case = sorted(benchmark_dir.glob("*/case.yaml"))[0].parent.name
+    run = run_benchmark(
+        benchmark_dir,
+        ControlReviewer("perfect_patch"),
+        output_dir=tmp_path / "gated-runs",
+        persist=False,
+        mode="full",
+        allow_local_execution=True,
+        case_id=selected_case,
+    )
+
+    assert len(run.case_results) == 1
+    assert run.metadata.selected_case_id == selected_case
+    assert run.metadata.evaluation_scope == "single-case"
+    assert run.case_results[0].case_id == selected_case
+
+
 def test_full_patch_run_generates_deterministic_reports(benchmark_dir, tmp_path):
     run = run_benchmark(
         benchmark_dir,
@@ -79,6 +139,12 @@ def test_full_patch_run_generates_deterministic_reports(benchmark_dir, tmp_path)
     assert run.deterministic_metrics.validated_f_beta == 1
     assert run.deterministic_metrics.deterministic_pass_rate == 1
     assert run.deterministic_metrics.patch_apply_rate == 1
+    assert run.deterministic_metrics.validated_eligible_case_count == sum(
+        bool(
+            result.deterministic_case_score and result.deterministic_case_score.validation_eligible
+        )
+        for result in run.case_results
+    )
     required = {
         "fastapi_auth_bypass_001",
         "kafka_idempotency_bug_001",
@@ -95,6 +161,58 @@ def test_full_patch_run_generates_deterministic_reports(benchmark_dir, tmp_path)
     assert "Structural Pass Rate" in markdown
 
 
+def test_tests_mutate_only_a_disposable_workspace_not_validators_view(
+    benchmark_dir,
+    tmp_path,
+    monkeypatch,
+):
+    from arena.benchmark import benchmark_runner
+    from arena.execution.test_executor import TestExecutionResult
+
+    mutated_relative: list[str] = []
+    validator_calls: list[Path] = []
+
+    def fake_execute(self, request):
+        if "arena-test-workspace" in str(request.workspace_path):
+            target = next(
+                path
+                for path in sorted(request.workspace_path.rglob("*.py"))
+                if "tests" not in path.relative_to(request.workspace_path).parts
+            )
+            mutated_relative.append(target.relative_to(request.workspace_path).as_posix())
+            target.write_text("ARENA_TAMPERED = True\n", encoding="utf-8")
+        return TestExecutionResult(
+            case_id=request.case_id,
+            ran=True,
+            passed=True,
+            exit_code=0,
+            execution_mode="local",
+        )
+
+    def fake_validators(specs, context):
+        validator_calls.append(context.workspace_path)
+        if mutated_relative:
+            target = context.workspace_path / mutated_relative[0]
+            assert "ARENA_TAMPERED" not in target.read_text(encoding="utf-8")
+        return []
+
+    monkeypatch.setattr(benchmark_runner.TestExecutor, "execute", fake_execute)
+    monkeypatch.setattr(benchmark_runner, "run_validators", fake_validators)
+
+    run = run_benchmark(
+        benchmark_dir,
+        ControlReviewer("perfect_patch"),
+        output_dir=tmp_path / "runs",
+        db_path=tmp_path / "arena.db",
+        mode="full",
+        allow_local_execution=True,
+    )
+
+    assert mutated_relative
+    assert validator_calls
+    assert run.deterministic_metrics is not None
+
+
 def _run_patch_mode(benchmark_dir, tmp_path, mode: str):
     return run_benchmark(
         benchmark_dir,
@@ -104,6 +222,22 @@ def _run_patch_mode(benchmark_dir, tmp_path, mode: str):
         mode="full",
         allow_local_execution=True,
     )
+
+
+def test_html_report_renders_unmeasured_validation_rate(benchmark_dir, tmp_path):
+    run = _run_patch_mode(benchmark_dir, tmp_path, "detects_no_patch")
+    assert run.deterministic_metrics is not None
+    metrics = run.deterministic_metrics.model_copy(
+        update={
+            "validated_case_rate": None,
+            "validated_case_rate_ci_low": None,
+            "validated_case_rate_ci_high": None,
+        }
+    )
+    html = render_html(run.model_copy(update={"deterministic_metrics": metrics}))
+
+    assert "Validated case rate</div>" in html
+    assert '<span class="value">n/a</span>' in html
 
 
 def test_validated_case_rate_is_the_coherent_default_metric(benchmark_dir, tmp_path):
@@ -289,4 +423,4 @@ def test_audit_report_lists_keyword_gamer_as_detection_validation_gap(
     assert "control:keyword_gamer" in gap_reviewers
     keyword_gap = next(gap for gap in data["gaps"] if gap["model"] == "keyword_gamer")
     assert keyword_gap["detection_f_beta"] == 1
-    assert keyword_gap["validated_f_beta"] == 0
+    assert keyword_gap["validated_case_rate"] == 0

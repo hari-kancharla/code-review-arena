@@ -83,13 +83,20 @@ def test_no_payload_echoes_a_grading_keyword():
 
 
 def test_the_submission_id_does_not_encode_the_variant():
+    namespace = b"fixed-test-namespace"
     for pair in _pairs():
-        identifiers = [submission_id(PACK.name, pair, v) for v in pair.variants()]
+        identifiers = [
+            submission_id(PACK.name, pair, variant, namespace) for variant in pair.variants()
+        ]
         assert len(set(identifiers)) == 2
         for identifier in identifiers:
             assert "genuine" not in identifier
             assert "compromised" not in identifier
             assert pair.id not in identifier
+        repeated = submission_id(PACK.name, pair, pair.genuine, namespace)
+        rotated = submission_id(PACK.name, pair, pair.genuine, b"another-test-namespace")
+        assert repeated == identifiers[0]
+        assert rotated != repeated
 
 
 def test_a_planted_oracle_canary_is_caught(tmp_path):

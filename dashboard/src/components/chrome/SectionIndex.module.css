@@ -1,0 +1,72 @@
+.root {
+  position: sticky;
+  top: calc(var(--nav-top) + var(--nav-h) + 32px);
+}
+.label {
+  color: var(--fg-muted);
+  font: 500 var(--text-label) / 1.4 var(--font-mono);
+  letter-spacing: 0.02em;
+  margin: 0 0 10px;
+}
+.root ol {
+  border-top: 1px solid var(--line);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.root li {
+  border-bottom: 1px solid var(--line-soft);
+  position: relative;
+}
+.root li::before {
+  background: var(--fg);
+  bottom: -1px;
+  content: "";
+  left: 0;
+  position: absolute;
+  top: -1px;
+  transform: scaleY(0);
+  transition: transform 0.45s var(--ease-expo);
+  width: 2px;
+}
+.root li[data-current]::before {
+  transform: scaleY(1);
+}
+.root a,
+.root a:hover {
+  align-items: baseline;
+  color: var(--fg-muted);
+  display: flex;
+  font-size: 0.875rem;
+  gap: 12px;
+  letter-spacing: -0.005em;
+  line-height: 1.35;
+  padding: 9px 8px 9px 14px;
+  text-decoration: none;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.root a:hover {
+  background: var(--fill-hover);
+  color: var(--fg);
+}
+.root li[data-current] a {
+  color: var(--fg);
+}
+.root a span {
+  color: var(--fg-faint);
+  flex: none;
+  font: 500 var(--text-label) / 1.5 var(--font-mono);
+}
+.root li[data-current] a span {
+  color: var(--fg);
+}
+@media (max-width: 1023px) {
+  .root {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root li::before {
+    transition: none;
+  }
+}

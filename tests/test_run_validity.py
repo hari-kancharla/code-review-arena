@@ -26,7 +26,10 @@ def _minimal_run(**overrides) -> RunResult:
         started_at=datetime.now(),
         completed_at=datetime.now(),
         metadata=RunMetadata(
-            prompt_version="v1", benchmark_version="v1", reviewer_oracle_reachable=False
+            prompt_version="v1",
+            benchmark_version="v1",
+            evaluation_scope="full-pack",
+            reviewer_oracle_reachable=False,
         ),
         case_results=[],
         total_score=0.0,
@@ -245,8 +248,22 @@ def _verified_run(**overrides) -> RunResult:
         metadata=RunMetadata(
             prompt_version="v2",
             benchmark_version="v1",
+            evaluation_scope="full-pack",
+            git_commit="f" * 40,
+            git_dirty=False,
+            harness_source_sha256="1" * 64,
+            pack_checksum="a" * 64,
             pack_checksum_verified=True,
             pack_digest_externally_verified=True,
+            pack_release_statement_sha256="d" * 64,
+            pack_release_key_id="publisher/test-1",
+            snapshot_manifest_digest="b" * 64,
+            snapshot_integrity_verified=True,
+            execution_identity_verified=True,
+            reviewer_config_sha256="c" * 64,
+            reviewer_containerized=False,
+            metadata_assisted=False,
+            test_assisted=False,
             non_exact_output_used=False,
             reviewer_oracle_reachable=False,
         ),
@@ -259,8 +276,24 @@ def test_leaderboard_eligibility_rules():
     # Default eligibility requires an externally verified run: docker-backed, full
     # coverage, and a pack content match against an out-of-band digest.
     assert leaderboard_eligible(_verified_run()) is True
+    focused = _verified_run(
+        metadata=_verified_run().metadata.model_copy(
+            update={"selected_case_id": "case-001", "evaluation_scope": "single-case"}
+        )
+    )
+    assert leaderboard_eligible(focused) is False
+    assert leaderboard_eligible(focused, include_unverified=True) is False
+    legacy_focused = _minimal_run(
+        metadata=RunMetadata(
+            prompt_version="v1",
+            benchmark_version="v1",
+            selected_case_id="legacy-case-001",
+        )
+    )
+    assert leaderboard_eligible(legacy_focused, include_unverified=True) is False
     # Pre-v2 and non-complete runs are excluded regardless of verification.
     assert leaderboard_eligible(_verified_run(schema_version=1)) is False
+    assert leaderboard_eligible(_verified_run(schema_version=3)) is False
     for status in ("partial", "invalid", "failed", "cancelled", "legacy"):
         assert leaderboard_eligible(_verified_run(run_status=status)) is False
     # A self-consistent pack (its own pack.sha256 matches) that was NOT checked
@@ -272,6 +305,7 @@ def test_leaderboard_eligibility_rules():
             benchmark_version="v1",
             pack_checksum_verified=True,
             pack_digest_externally_verified=False,
+            evaluation_scope="full-pack",
             reviewer_oracle_reachable=False,
         )
     )
@@ -281,6 +315,71 @@ def test_leaderboard_eligibility_rules():
     local = _minimal_run(schema_version=2, run_status="complete", execution_backend="trusted-local")
     assert leaderboard_eligible(local) is False
     assert leaderboard_eligible(local, include_unverified=True) is True
+    assert (
+        leaderboard_eligible(
+            _verified_run(
+                metadata=_verified_run().metadata.model_copy(update={"metadata_assisted": True})
+            )
+        )
+        is False
+    )
+    assert (
+        leaderboard_eligible(
+            _verified_run(
+                metadata=_verified_run().metadata.model_copy(
+                    update={"snapshot_integrity_verified": False}
+                )
+            )
+        )
+        is False
+    )
+
+
+def test_file_leaderboard_keeps_distinct_full_snapshot_revisions(tmp_path):
+    from arena.reports.json_report import write_json_report
+
+    base = _verified_run()
+    first = base.model_copy(
+        update={
+            "run_id": "first",
+            "metadata": base.metadata.model_copy(
+                update={"pack_checksum": "a" * 64, "snapshot_manifest_digest": "a" * 64}
+            ),
+        }
+    )
+    second = base.model_copy(
+        update={
+            "run_id": "second",
+            "metadata": base.metadata.model_copy(
+                update={"pack_checksum": "a" * 64, "snapshot_manifest_digest": "b" * 64}
+            ),
+        }
+    )
+    write_json_report(first, tmp_path / "first" / "run.json")
+    write_json_report(second, tmp_path / "second" / "run.json")
+
+    rows = leaderboard_rows(tmp_path)
+
+    assert {row["run_id"] for row in rows} == {"first", "second"}
+    assert {row["pack_snapshot_digest"] for row in rows} == {"a" * 64, "b" * 64}
+
+
+def test_candidate_influenced_junit_is_not_default_comparable():
+    from tests.test_comparison import _case, _run
+
+    trusted = _run("trusted-evidence", [_case("case", True)], validated_rate=1.0)
+    candidate = trusted.model_copy(
+        update={
+            "case_results": [
+                trusted.case_results[0].model_copy(
+                    update={"test_evidence_scope": "candidate_influenced"}
+                )
+            ]
+        }
+    )
+    assert leaderboard_eligible(trusted) is True
+    assert leaderboard_eligible(candidate) is False
+    assert leaderboard_eligible(candidate, include_unverified=True) is True
 
 
 def test_self_consistent_pack_is_not_externally_verified(tmp_path):
@@ -517,6 +616,12 @@ def test_a_harness_failure_is_not_recorded_as_a_failing_suite():
         "test_runner_unavailable:pytest",
         "docker_required_but_unavailable",
         "docker_image_not_present",
+        "docker_runtime_unavailable",
+        "docker_image_identity_unavailable",
+        "docker_image_changed_during_execution",
+        "execution_workspace_copy_failed",
+        "workspace_not_found",
+        "empty_test_command",
         "local_execution_disabled",
     ):
         reasons = _reasons_for(harness_error)
@@ -561,6 +666,12 @@ def test_a_reviewer_cannot_void_its_own_run_by_flooding_output():
     for environmental in (
         "docker_required_but_unavailable",
         "docker_image_not_present",
+        "docker_runtime_unavailable",
+        "docker_image_identity_unavailable",
+        "docker_image_changed_during_execution",
+        "execution_workspace_copy_failed",
+        "workspace_not_found",
+        "empty_test_command",
         "local_execution_disabled",
         "test_runner_unavailable:pytest",
     ):
@@ -623,6 +734,7 @@ def test_a_deadline_truncated_suite_is_not_charged_to_the_reviewer(tmp_path):
     assert "execution_inconclusive" in reasons
     assert "tests_failed" not in reasons
     assert truncated.case_results[0].execution_unavailable is True
+    assert truncated.coverage_rate < 1.0
     # ...and the run says so rather than publishing a clean 0%.
     assert truncated.run_status == "partial"
     assert leaderboard_eligible(truncated, include_unverified=True) is False

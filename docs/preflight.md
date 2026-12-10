@@ -18,10 +18,15 @@ arena preflight benchmark_sets/audit_v1 --mode review --reviewer http:http://loc
 - For `patch`/`full` modes: declared test images, explicit local-execution opt-in,
   configured trusted-pack hash admission, and pytest availability in the harness
   interpreter when bare Python/pytest commands use it.
+- `review` mode does not execute fixture tests by default. With
+  `--allow-local-execution`, it explicitly permits pre-review test/static-analysis
+  evidence and reports that this changes the reviewer input boundary.
 - Required Docker images use the executor's bounded daemon/image probes. Unique
   images are checked once; a missing daemon skips image probes. No implicit pull
-  or local fallback is permitted. Review-only mode does not check test images,
-  but a selected `docker-command` reviewer still requires its own image.
+  or local fallback is permitted. Review-only mode still checks a selected
+  `docker-command` reviewer image and any image-declared test case.
+- Pack-controlled static analysis is host execution when enabled; preflight reports
+  that limitation rather than treating it as Docker-isolated.
 
 Exit **1** means a check failed, in both table and `--json` modes. Exit **0**
 means no implemented check failed, not that the evaluation is certified. Warnings

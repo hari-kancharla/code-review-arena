@@ -14,7 +14,10 @@ class BaseReviewer(ABC):
     # patch, hidden tests, ground truth) while producing its review. Such a
     # score is not a blind measurement, and the run records it so the
     # leaderboard never ranks it against reviewers that were kept blind.
-    oracle_reachable: bool = False
+    oracle_reachable: bool | None = None
+    metadata_revealed: bool | None = None
+    test_output_revealed: bool | None = None
+    containerized: bool = False
 
     @abstractmethod
     def review(self, context: CaseContext) -> ReviewerResponse:

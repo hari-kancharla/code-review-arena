@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shlex
 import shutil
 import sys
@@ -23,7 +24,7 @@ from arena.core.config import trusted_pack_hashes
 from arena.core.errors import ArenaError
 from arena.core.registry import create_reviewer
 from arena.execution.commands import parse_test_commands, pin_interpreter
-from arena.execution.test_executor import TestExecutor
+from arena.execution.test_executor import TestExecutor, normalize_container_runtime
 
 
 @dataclass(frozen=True)
@@ -101,7 +102,17 @@ def collect_checks(
             "python",
             "pass" if sys.version_info >= (3, 11) else "fail",
             f"Python {sys.version_info.major}.{sys.version_info.minor}; requires 3.11+.",
-        )
+        ),
+        Check(
+            "execution",
+            "warn" if mode == "review" and allow_local_execution else "pass",
+            "Review mode may run pre-review tests/static analysis because local "
+            "execution was requested."
+            if mode == "review" and allow_local_execution
+            else "Review-only mode will not execute fixture tests or static analysis."
+            if mode == "review"
+            else "Patch/full mode requires a declared execution backend for every runnable case.",
+        ),
     ]
     images: set[str] = set()
     if reviewer is not None:
@@ -133,20 +144,34 @@ def collect_checks(
                     Check("pack-checksum", "warn", "Stored pack checksum differs from content.")
                 )
             local_commands: list[list[str]] = []
-            if mode != "review":
-                for case in cases:
-                    execution = case.execution
-                    if not execution.run_tests or not execution.test_command:
-                        continue
+            static_commands: list[str] = []
+            for case in cases:
+                execution = case.execution
+                if execution.run_tests and execution.test_command:
                     if execution.docker_image:
-                        images.add(execution.docker_image)
+                        if mode != "review" or allow_local_execution:
+                            images.add(execution.docker_image)
                     else:
                         local_commands.extend(parse_test_commands(execution.test_command))
-                if local_commands:
-                    allowed_hashes = trusted_pack_hashes()
-                    permitted = allow_local_execution and (
-                        not allowed_hashes or snapshot.checksum in allowed_hashes
+                if getattr(execution, "run_static_analysis", False) and getattr(
+                    execution, "static_analysis_command", None
+                ):
+                    static_commands.append(execution.static_analysis_command)
+            allowed_hashes = trusted_pack_hashes()
+            permitted = allow_local_execution and (
+                not allowed_hashes or snapshot.checksum in allowed_hashes
+            )
+            if local_commands:
+                if mode == "review" and not allow_local_execution:
+                    checks.append(
+                        Check(
+                            "local-execution",
+                            "warn",
+                            "Image-less tests are not run in review-only mode; pass "
+                            "--allow-local-execution only for trusted fixtures.",
+                        )
                     )
+                else:
                     checks.append(
                         Check(
                             "local-execution",
@@ -157,20 +182,21 @@ def collect_checks(
                             "and admission by ARENA_TRUSTED_PACK_HASHES when configured.",
                         )
                     )
-                    if any(
-                        pin_interpreter(argv)[0:3] == [sys.executable, "-m", "pytest"]
-                        for argv in local_commands
-                    ):
-                        found = importlib.util.find_spec("pytest") is not None
-                        checks.append(
-                            Check(
-                                "pytest",
-                                "pass" if found else "fail",
-                                "pytest available in harness interpreter."
-                                if found
-                                else 'Install: python -m pip install "codereview-arena[run]"',
-                            )
+                if permitted and any(
+                    pin_interpreter(argv)[0:3] == [sys.executable, "-m", "pytest"]
+                    for argv in local_commands
+                ):
+                    found = importlib.util.find_spec("pytest") is not None
+                    checks.append(
+                        Check(
+                            "pytest",
+                            "pass" if found else "fail",
+                            "pytest available in harness interpreter."
+                            if found
+                            else 'Install: python -m pip install "codereview-arena[run]"',
                         )
+                    )
+                if permitted:
                     checks.append(
                         Check(
                             "dependencies",
@@ -178,6 +204,19 @@ def collect_checks(
                             "Other local runners and case dependencies are not checked.",
                         )
                     )
+            if static_commands:
+                checks.append(
+                    Check(
+                        "static-analysis",
+                        "warn",
+                        "Pack-controlled static analysis will run on the host when "
+                        "--allow-local-execution and trusted-pack admission are enabled; "
+                        "it has no Docker backend."
+                        if permitted
+                        else "Pack-controlled static analysis is configured but will not run "
+                        "without --allow-local-execution and trusted-pack admission.",
+                    )
+                )
     except (ArenaError, OSError) as exc:
         checks.append(
             Check(
@@ -217,6 +256,26 @@ def collect_checks(
                 "docker", "pass", "No Docker image required by selected configuration; not probed."
             )
         )
+    requested_runtime = os.getenv("ARENA_DOCKER_RUNTIME")
+    if requested_runtime is not None:
+        try:
+            runtime = normalize_container_runtime(requested_runtime)
+        except ValueError:
+            checks.append(
+                Check(
+                    "docker-runtime",
+                    "fail",
+                    "ARENA_DOCKER_RUNTIME is not a valid runtime name.",
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    "docker-runtime",
+                    "warn" if runtime is not None else "pass",
+                    f"Requested Docker runtime: {runtime or 'default'}; registration not probed.",
+                )
+            )
     return checks
 
 

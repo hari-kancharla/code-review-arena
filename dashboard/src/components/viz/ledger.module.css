@@ -1,0 +1,408 @@
+/* The run history: days as header lines with a punchcard, runs as lines inside
+ * them. Same marks as every other figure: purple is repaired, hollow is not,
+ * a dash did not run. */
+
+.root {
+  align-items: start;
+  column-gap: clamp(24px, 3.4vw, 56px);
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+}
+
+/* ---- Day index ---------------------------------------------------------------- */
+
+.index {
+  max-height: calc(100vh - var(--nav-top) - var(--nav-h) - 48px);
+  overflow-y: auto;
+  position: sticky;
+  scrollbar-width: none;
+  top: calc(var(--nav-top) + var(--nav-h) + 24px);
+}
+.index p {
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  margin: 0 0 10px;
+}
+.index ol {
+  border-left: 1px solid var(--line);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.index button {
+  background: none;
+  border: 0;
+  border-left: 2px solid transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  display: flex;
+  font: 400 0.75rem/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  justify-content: space-between;
+  margin-left: -1px;
+  padding: 7px 4px 7px 12px;
+  transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  width: 100%;
+}
+.index button:hover {
+  color: var(--fg);
+}
+.index li[data-open] button {
+  border-left-color: var(--fg);
+  color: var(--fg);
+}
+.index .indexMore {
+  margin: 10px 0 0 13px;
+}
+
+/* ---- Header lines -------------------------------------------------------------- */
+
+.summary {
+  color: var(--fg-body);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  margin: 0 0 8px;
+}
+.legend {
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.75rem/1.4 var(--font-mono);
+  gap: 6px 22px;
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+}
+.legend li {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+/* ---- Run mark ------------------------------------------------------------------ */
+
+.runMark {
+  display: inline-block;
+  flex: none;
+  height: 10px;
+  position: relative;
+  width: 10px;
+}
+.runMark[data-kind="scored"] {
+  border: 1px solid var(--fg);
+}
+.runMark[data-kind="scored"] > i {
+  background: var(--accent-fill);
+  bottom: 0;
+  left: 0;
+  position: absolute;
+  right: 0;
+}
+.runMark[data-kind="unmeasured"] {
+  border: 1px dashed var(--fg-muted);
+}
+.runMark[data-kind="stopped"]::after {
+  background: var(--fg-muted);
+  content: "";
+  height: 1px;
+  left: 1px;
+  position: absolute;
+  right: 1px;
+  top: 50%;
+}
+
+/* ---- Day ----------------------------------------------------------------------- */
+
+.day {
+  border-top: 1px solid var(--line);
+  scroll-margin-top: calc(var(--nav-top) + var(--nav-h) + 16px);
+}
+.day:first-of-type {
+  border-top-color: var(--fg);
+}
+.dayHead {
+  margin: 0 !important;
+}
+.dayHead button {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--fg);
+  column-gap: 14px;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 10px auto minmax(0, 1fr) auto;
+  min-height: 48px;
+  padding: 0;
+  text-align: left;
+  width: 100%;
+}
+.dayName {
+  font: 500 0.9375rem/1.2 var(--font-sans);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.dayCounts {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.3 var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.punch {
+  align-items: center;
+  display: flex;
+  gap: 2px;
+  justify-content: flex-end;
+}
+.punch small {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1 var(--font-mono);
+  margin-right: 6px;
+}
+.chevron {
+  color: var(--fg-muted);
+  flex: none;
+  transform: rotate(-90deg);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.day[data-open] > .dayHead .chevron,
+.stack[data-open] > .row .chevron {
+  transform: none;
+}
+.dayHead button:hover .dayName {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- Lines --------------------------------------------------------------------- */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 12px;
+}
+.row {
+  --cols: 92px 10px minmax(160px, 2.4fr) minmax(110px, 1.3fr) minmax(250px, 3fr) 128px 16px;
+  align-items: center;
+  border-top: 1px solid var(--line-soft);
+  column-gap: 16px;
+  display: grid;
+  grid-template-columns: var(--cols);
+  min-height: 44px;
+  position: relative;
+  transition: background-color var(--dur-fast) ease;
+}
+button.row {
+  background: none;
+  border-bottom: 0;
+  border-left: 0;
+  border-right: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+  width: 100%;
+}
+.row:hover {
+  background: var(--fill-panel);
+}
+.row time {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.name {
+  color: var(--fg) !important;
+  font: 500 0.875rem/1.3 var(--font-mono);
+  overflow: hidden;
+  text-decoration: none !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The whole line opens the run. */
+a.name::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+.row:hover a.name {
+  text-decoration: underline !important;
+  text-underline-offset: 3px;
+}
+.times {
+  color: var(--fg-muted);
+  font-weight: 400;
+  margin-left: 6px;
+}
+/* On wide screens the three detail cells sit in the line's own columns. */
+.detail {
+  display: contents;
+}
+.pack {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.3 var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.result {
+  align-items: center;
+  color: var(--fg-body);
+  display: flex;
+  font: 400 0.75rem/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  gap: 12px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.result b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.result[data-muted] {
+  color: var(--fg-muted);
+}
+.strip {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+.strip i {
+  border: 1px solid var(--line-strong);
+  height: 12px;
+  width: 8px;
+}
+.strip i[data-on] {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+}
+.evidence {
+  align-items: center;
+  color: var(--fg-body);
+  display: inline-flex;
+  font: 400 0.75rem/1.3 var(--font-mono);
+  gap: 8px;
+  white-space: nowrap;
+}
+.arrow {
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  transition: transform var(--dur-base) var(--ease-out), color var(--dur-fast) ease;
+}
+.row:hover .arrow {
+  color: var(--fg);
+  transform: translate3d(3px, 0, 0);
+}
+
+/* ---- Folded burst -------------------------------------------------------------- */
+
+.stackBody {
+  padding: 2px 0 14px 134px;
+}
+.stackBody ul {
+  column-gap: 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.stackBody li {
+  align-items: baseline;
+  display: flex;
+  font: 400 0.75rem/2.1 var(--font-mono);
+  gap: 12px;
+}
+.stackBody time {
+  color: var(--fg-muted);
+}
+
+/* ---- Paging -------------------------------------------------------------------- */
+
+.more {
+  background: none;
+  border: 1px solid var(--line-strong);
+  color: var(--fg);
+  cursor: pointer;
+  font: 400 0.8125rem/1 var(--font-mono);
+  margin: 6px 0 16px;
+  min-height: 36px;
+  padding: 0 14px;
+  transition: border-color var(--dur-fast) ease;
+}
+.more:hover {
+  border-color: var(--fg);
+}
+.moreDays {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding-top: 14px;
+}
+.moreDays .more {
+  margin: 0;
+}
+.moreDays span {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1 var(--font-mono);
+}
+
+/* ---- Narrower screens ---------------------------------------------------------- */
+
+@media (max-width: 1179px) {
+  .root {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .index {
+    display: none;
+  }
+}
+@media (max-width: 919px) {
+  .punch {
+    display: none;
+  }
+  .dayHead button {
+    grid-template-columns: 10px minmax(0, 1fr);
+    padding: 12px 0;
+    row-gap: 4px;
+  }
+  .dayCounts {
+    grid-column: 2;
+    white-space: normal;
+  }
+  /* Two lines per run: when and who, then pack, result and evidence. */
+  .row {
+    --cols: 84px 10px minmax(0, 1fr) 14px;
+    column-gap: 10px;
+    padding: 11px 0;
+    row-gap: 6px;
+  }
+  .detail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    grid-column: 3 / -1;
+    grid-row: 2;
+  }
+  .result {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .stackBody {
+    padding-left: 104px;
+  }
+  .more {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .arrow {
+    transition: none;
+  }
+}

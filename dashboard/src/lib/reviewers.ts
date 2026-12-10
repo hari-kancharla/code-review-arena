@@ -20,7 +20,7 @@ const DISPLAY_NAMES: Record<string, string> = {
 };
 
 export const CONTROL_BASELINE_NOTE =
-  "Control baselines are deterministic harness checks, not external model results.";
+  "Controls are deterministic scripts built into the benchmark, not models or products.";
 
 /** Recovers a reviewer identity from a stored slug key, e.g. "mock:perfect_patch". */
 export function identityFromSlug(slug: string): ReviewerIdentity {

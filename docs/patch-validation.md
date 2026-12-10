@@ -32,9 +32,10 @@ output tails and validator evidence are saved in JSON, Markdown, HTML and SQLite
 ## Execution Safety
 
 Local test execution is disabled by default and requires `--allow-local-execution`.
-When a case declares a Docker image and Docker is available, tests may execute in that
-container instead. Commands are passed as argument lists without shell execution and run
-only with the isolated workspace as their working directory.
+When a case declares a Docker image, tests must execute in that container; the executor
+never falls back to the host. Image-less cases can use explicitly authorized
+`trusted-local` execution. Commands are passed as argument lists without shell execution
+and run only with the isolated workspace as their working directory.
 
 ## Limitations
 

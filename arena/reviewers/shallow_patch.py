@@ -26,6 +26,9 @@ from arena.reviewers.reference_patch import REFERENCE_PATCH_FILENAME
 class ShallowPatchReviewer(BaseReviewer):
     name = "shallow-patch"
     model = None
+    oracle_reachable = True
+    metadata_revealed = False
+    test_output_revealed = False
 
     def _target_file(self, context: CaseContext) -> str | None:
         """The file the bug lives in, learned from the reference patch."""

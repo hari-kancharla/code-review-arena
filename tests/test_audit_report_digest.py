@@ -17,6 +17,7 @@ def _digest_run(run_id: str, reviewer: str, digest: str | None) -> RunResult:
         metadata=RunMetadata(
             prompt_version="v2",
             benchmark_version="1",
+            evaluation_scope="full-pack",
             reviewer_oracle_reachable=False,
             reviewer_image_digest=digest,
         ),

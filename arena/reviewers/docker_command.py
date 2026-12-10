@@ -97,11 +97,13 @@ class DockerCommandReviewer(BaseReviewer):
     # this one is not. It rests on the image being trusted, not on wishful
     # thinking.
     oracle_reachable = False
+    containerized = True
 
     def __init__(
         self,
         command_template: str,
         docker_image: str,
+        model: str = "custom",
         timeout_seconds: int = 120,
         reveal_metadata: bool = False,
         enable_repair: bool = False,
@@ -109,20 +111,26 @@ class DockerCommandReviewer(BaseReviewer):
     ) -> None:
         self.command_template = command_template
         self.docker_image = docker_image
+        self.model = model
         # Resolved at review time from the local image store (the executor never
         # pulls), so run evidence can pin exactly what executed. A tag alone is
         # not reproducible evidence: the same tag can point elsewhere later.
         self.docker_image_digest: str | None = None
+        self.docker_image_id: str | None = None
         self.timeout_seconds = timeout_seconds
         self.reveal_metadata = reveal_metadata
         self.enable_repair = enable_repair
         self.reveal_test_output = reveal_test_output
+        self.metadata_revealed = reveal_metadata
+        self.test_output_revealed = reveal_test_output
 
     def safe_config(self) -> dict[str, object]:
         return {
             "command_template": redact_secrets(self.command_template),
             "docker_image": self.docker_image,
+            "model": self.model,
             # Present after a review ran; None before any successful run.
+            "docker_image_id": self.docker_image_id,
             "docker_image_digest": self.docker_image_digest,
             "timeout_seconds": self.timeout_seconds,
             "reveal_metadata": self.reveal_metadata,
@@ -168,13 +176,29 @@ class DockerCommandReviewer(BaseReviewer):
                     _elapsed_ms(started),
                 )
 
+            image_id = TestExecutor._image_id(self.docker_image)
+            if image_id is None:
+                return _invalid_response(
+                    json.dumps({"error": "docker_image_identity_unavailable"}),
+                    "docker image identity unavailable",
+                    _elapsed_ms(started),
+                )
+            if self.docker_image_id is not None and self.docker_image_id != image_id:
+                return _invalid_response(
+                    json.dumps({"error": "docker_image_changed"}),
+                    "docker image changed during the run",
+                    _elapsed_ms(started),
+                )
+            self.docker_image_id = image_id
+
+            reviewer_case_id = context.reviewer_case_id or context.case.id
             container_argv = expand_container_command(
-                self.command_template, case_id=context.case.id
+                self.command_template, case_id=reviewer_case_id
             )
-            container_name = TestExecutor._container_name(context.case.id)
+            container_name = TestExecutor._container_name(reviewer_case_id)
             args = TestExecutor._docker_args(
                 TestExecutionRequest(
-                    case_id=context.case.id,
+                    case_id=reviewer_case_id,
                     workspace_path=temp_dir,
                     test_command="python -c pass",
                     timeout_seconds=self.timeout_seconds,
@@ -186,6 +210,8 @@ class DockerCommandReviewer(BaseReviewer):
                 ),
                 container_argv,
                 container_name=container_name,
+                execution_image=image_id,
+                container_runtime=os.getenv("ARENA_DOCKER_RUNTIME"),
             )
             try:
                 # The docker CLI needs the caller's docker config; isolation
@@ -219,7 +245,14 @@ class DockerCommandReviewer(BaseReviewer):
             # executed is recorded even if the reviewer's output is invalid, and
             # a failed container run is never attributed to a resolved digest.
             if not completed.timed_out:
-                self.docker_image_digest = TestExecutor._image_digest(self.docker_image)
+                if TestExecutor._image_id(self.docker_image) != image_id:
+                    return _invalid_response(
+                        json.dumps({"error": "docker_image_changed"}),
+                        "docker image changed during execution",
+                        _elapsed_ms(started),
+                    )
+                self.docker_image_digest = TestExecutor._image_digest(image_id)
+                self.docker_image_id = image_id
             if completed.timed_out:
                 raw = json.dumps({"error": f"command timed out after {self.timeout_seconds}s"})
                 return _invalid_response(raw, "reviewer timed out", _elapsed_ms(started))

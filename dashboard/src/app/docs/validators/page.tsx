@@ -1,6 +1,9 @@
 import { DocsLayout } from "../../../components/DocsLayout";
 import { PageHeader } from "../../../components/PageHeader";
 
+
+export const metadata = { title: "Structural validators" };
+
 const validators = [
   "fastapi_requires_admin_authorization",
   "fastapi_tenant_admin_authorization",
@@ -21,9 +24,8 @@ const validators = [
 export default function ValidatorsPage() {
   return (
     <>
-      <PageHeader eyebrow="Docs" title="Structural Validators" description="Repair-property checks that supplement regression tests." />
+      <PageHeader eyebrow="Docs" title="Structural validators" description="Repair-property checks that supplement regression tests." />
       <DocsLayout>
-        <h1>Validator registry</h1>
         <p>Each case declares required validators by name. The registry receives the patched workspace, changed files, finding, and case metadata, then returns evidence-backed pass or fail results.</p>
         <h2>Configured checks</h2>
         <ul>{validators.map((validator) => <li key={validator}><code>{validator}</code></li>)}</ul>

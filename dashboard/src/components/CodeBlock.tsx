@@ -26,7 +26,10 @@ export function CodeBlock({
         <span>{label ?? "Code"}</span>
         <button type="button" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
       </figcaption>
-      <pre className={compact ? "mono-output" : "diff"}>{value}</pre>
+      {/* Focusable so a keyboard can scroll long output. */}
+      <pre aria-label={label ?? "Code"} className={compact ? "mono-output" : "diff"} role="region" tabIndex={0}>
+        {value}
+      </pre>
     </figure>
   );
 }

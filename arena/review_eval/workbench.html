@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__SCRIPT_HASH__'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Review findings · CodeReview Arena</title>
+<style>
+:root { color-scheme:light; --ink:#20242b; --muted:#626b78; --line:#dfe3e9; --accent:#3155cf; --soft:#f5f6f8; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:#fff; color:var(--ink); font:14px/1.5 system-ui,sans-serif; }
+button,input,select,textarea { font:inherit; }
+button,summary,select { cursor:pointer; }
+button,input,select,textarea { border:1px solid #cbd1da; border-radius:5px; color:inherit; background:#fff; }
+button { padding:7px 12px; font-weight:550; }
+button:hover { background:var(--soft); }
+button:disabled { opacity:.4; cursor:default; }
+button.primary { background:var(--ink); color:white; border-color:var(--ink); }
+button.primary:hover { background:#3b414b; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+input,select,textarea { padding:7px 9px; width:100%; min-width:0; }
+textarea { resize:vertical; min-height:86px; }
+label { display:block; font-weight:550; margin-bottom:5px; font-size:12px; }
+a { color:var(--accent); text-underline-offset:3px; }
+p { margin:0 0 12px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 24px; border-bottom:1px solid var(--line); }
+.brand { display:flex; align-items:center; gap:16px; min-width:0; }
+.brand span { font-size:12px; font-weight:650; color:var(--muted); }
+header h1 { font-size:17px; font-weight:600; margin:0; padding-left:16px; border-left:1px solid var(--line); }
+.actions { display:flex; align-items:center; gap:14px; }
+#progress { color:var(--muted); font-size:12px; white-space:nowrap; }
+.session { position:relative; }
+.session>summary { font-size:13px; padding:6px 0; }
+.session-content { position:absolute; top:36px; right:0; z-index:5; width:min(390px,calc(100vw - 32px)); background:white; border:1px solid var(--line); border-radius:7px; padding:18px; box-shadow:0 8px 24px #17202d18; }
+.session-content h2 { font-size:14px; margin:0 0 14px; }
+.session-content p { color:var(--muted); font-size:12px; }
+.session-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
+.session-grid .wide { grid-column:1/-1; }
+.summary-bar { padding:9px 24px; border-bottom:1px solid var(--line); background:#fafbfc; font-size:12px; color:var(--muted); }
+.summary-bar summary { width:fit-content; }
+.summary-bar[open] { padding-bottom:16px; }
+.summary-bar[open] summary { margin-bottom:10px; }
+#status { padding:8px 24px; background:#f0f3ff; border-bottom:1px solid #dce3ff; font-size:13px; }
+#status:empty { display:none; }
+.layout { display:grid; grid-template-columns:230px minmax(0,1fr); max-width:1920px; margin:auto; }
+.sidebar { border-right:1px solid var(--line); padding:18px 12px; }
+.sidebar h2 { margin:0 8px 12px; font-size:13px; }
+.sidebar select { margin:0 8px 12px; width:calc(100% - 16px); font-size:12px; }
+.queue { max-height:calc(100vh - 220px); overflow:auto; }
+.queue button { display:flex; gap:9px; width:100%; text-align:left; padding:10px 8px; border:0; border-radius:4px; font-size:12px; font-weight:400; line-height:1.5; margin-bottom:3px; }
+.queue button[aria-current=true] { background:#edf1ff; color:#223d99; }
+.queue-number { font:11px/1.9 ui-monospace,monospace; color:var(--muted); flex:0 0 21px; text-align:right; }
+.queue-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.queue button[data-decided=true] .queue-number { color:#27734c; }
+.queue-empty { color:var(--muted); padding:12px 8px; font-size:12px; }
+.workspace { display:grid; grid-template-columns:minmax(0,1fr) 270px; min-width:0; align-items:start; }
+.review { padding:22px 24px; min-width:0; }
+.source-line { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px; color:var(--muted); font-size:12px; }
+.source-line a { color:inherit; }
+#item-position { margin-left:auto; white-space:nowrap; font-size:11px; }
+#finding-title { font-size:17px; font-weight:550; line-height:1.5; margin:0 0 8px; overflow-wrap:anywhere; }
+#location { color:var(--muted); font:12px/1.6 ui-monospace,monospace; overflow-wrap:anywhere; }
+#finding-body { margin:12px 0; }
+.reading { white-space:pre-wrap; overflow-wrap:anywhere; }
+.finding-extra { font-size:12px; color:var(--muted); margin:12px 0 20px; }
+.finding-extra .reading { color:var(--ink); margin:12px 0; font-size:13px; }
+.finding-extra details { margin-top:12px; }
+.code-label { display:flex; justify-content:space-between; padding:8px 12px; border:1px solid var(--line); border-bottom:0; border-radius:5px 5px 0 0; font-size:12px; font-weight:600; background:var(--soft); }
+pre { margin:0; padding:12px; overflow:auto; white-space:pre; background:#fafbfc; border:1px solid var(--line); font:12px/1.65 ui-monospace,SFMono-Regular,monospace; tab-size:4; max-height:62vh; }
+#diff { padding:8px 0; border-radius:0 0 5px 5px; }
+#diff span { display:block; width:max-content; min-width:100%; padding:0 12px; }
+.diff-add { background:#e8f5ec; color:#235635; }
+.diff-delete { background:#fcebec; color:#822e36; }
+.diff-hunk { background:#edf1f8; color:#52627c; }
+.diff-file { font-weight:600; color:#313a49; }
+.file { border:1px solid var(--line); border-radius:5px; margin-top:10px; font-size:12px; overflow:hidden; }
+.file summary { padding:8px 12px; background:var(--soft); font-family:ui-monospace,monospace; overflow-wrap:anywhere; }
+.file pre { border:0; border-top:1px solid var(--line); }
+.decision { border-left:1px solid var(--line); padding:22px 18px; position:sticky; top:0; min-width:0; }
+.decision h2 { font-size:13px; margin:0 0 16px; }
+.field { margin-bottom:14px; }
+.decision select,.decision textarea { font-size:13px; }
+#judgment-form>.primary { width:100%; }
+.navigation { display:flex; justify-content:space-between; gap:8px; margin-top:20px; }
+.navigation button { font-size:12px; flex:1; }
+.muted { color:var(--muted); font-size:12px; }
+#empty-view { padding:32px 24px; color:var(--muted); }
+#empty-view h2 { font-size:16px; color:var(--ink); }
+table { border-collapse:collapse; width:100%; font-size:12px; }
+th,td { padding:6px 10px; text-align:left; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.table-wrap { max-height:340px; overflow:auto; }
+@media(max-width:1150px) { .layout{grid-template-columns:190px minmax(0,1fr)} .workspace{grid-template-columns:minmax(0,1fr) 245px} .review{padding:18px} }
+@media(max-width:950px) { .workspace{grid-template-columns:minmax(0,1fr)} .decision{position:static;border-left:0;border-top:1px solid var(--line);padding:18px} .decision form{max-width:620px} .navigation{max-width:620px} }
+@media(max-width:640px) { header{padding:12px 14px;flex-wrap:wrap;gap:10px} .brand{gap:10px} .brand span{font-size:10px} header h1{font-size:15px;padding-left:10px} .actions{width:100%;justify-content:space-between} .summary-bar{padding:8px 14px} .layout{grid-template-columns:minmax(0,1fr)} .sidebar{border-right:0;border-bottom:1px solid var(--line);padding:12px} .sidebar h2{display:none} .sidebar select{margin-bottom:8px} .queue{display:flex;overflow:auto;max-height:none;gap:6px} .queue button{width:220px;flex:0 0 220px;margin:0;background:var(--soft)} .review{padding:18px 14px} #status{padding:8px 14px} .session-content{right:0} pre{max-height:65vh} }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span>CodeReview Arena</span><h1>Review findings</h1></div>
+  <div class="actions">
+    <span id="progress"></span>
+    <details class="session" id="session">
+      <summary>Session</summary>
+      <section class="session-content" aria-label="Assessment provenance">
+        <h2>Assessment</h2>
+        <div class="session-grid">
+          <div class="wide"><label for="assessor">Assessor</label><input id="assessor" maxlength="6000" autocomplete="name" placeholder="Name or review ID"></div>
+          <div><label for="method">Method</label><select id="method"><option value="">Choose</option><option value="human_review">Human review</option><option value="model_assisted">Model assisted</option><option value="calibration">Calibration / test</option><option value="pending">Pending only</option><option value="published_labels">Published labels</option></select></div>
+          <div><label for="assessed-at">Date</label><input id="assessed-at" type="date" value="__DATE__"></div>
+        </div>
+        <label for="export-file">Open saved judgments</label><input type="file" id="export-file" accept="application/json,.json">
+        <p style="margin-top:14px">Reviewer identities are hidden. Share this page, keeping the source captures private. Assessment methods are self-reported.</p>
+      </section>
+    </details>
+    <button id="export" class="primary">Export judgments</button>
+  </div>
+</header>
+<details class="summary-bar" id="attempt-details">
+  <summary><span id="population"></span></summary>
+  <div class="table-wrap"><table><thead><tr><th>Review</th><th>Pull request</th><th>Status</th><th>Parse</th><th>Findings</th></tr></thead><tbody id="attempts"></tbody></table></div>
+</details>
+<div id="status" role="status" aria-live="polite"></div>
+<main class="layout">
+  <aside class="sidebar">
+    <h2>Findings</h2>
+    <label for="queue-filter" hidden>Show</label>
+    <select id="queue-filter" aria-label="Show"><option value="all">All findings</option><option value="pending">To review</option><option value="decided">Reviewed</option></select>
+    <nav id="queue" class="queue" aria-label="Findings"></nav>
+  </aside>
+  <section id="empty-view" hidden><h2 id="empty-title"></h2><p>Choose another filter to continue.</p></section>
+  <div class="workspace" id="workspace">
+    <section class="review">
+      <div class="source-line"><span id="source"></span><span id="item-position"></span></div>
+      <h2 id="finding-title"></h2>
+      <p id="location"></p>
+      <div id="finding-body" class="reading"></div>
+      <details class="finding-extra"><summary>Finding details</summary><div id="finding-notes" class="reading"></div><p id="label-status" class="muted"></p><p id="revisions" class="reading muted"></p><details><summary>Raw finding</summary><pre id="finding-json"></pre></details></details>
+      <div class="code-label">Diff</div><pre id="diff" aria-label="Diff"></pre>
+      <div id="files" aria-label="Head files"></div>
+    </section>
+    <section class="decision" aria-label="Decision">
+      <h2>Decision</h2>
+      <form id="judgment-form">
+        <div class="field"><label for="verdict">Verdict</label><select id="verdict"><option value="uncertain">Needs review</option><option value="known_issue">Known issue</option><option value="novel_issue">New issue</option><option value="false_positive">False positive</option><option value="duplicate">Duplicate</option></select></div>
+        <div class="field" id="issue-field" hidden><label for="issue">Known issue</label><select id="issue"></select><p id="issue-summary" class="muted"></p></div>
+        <div class="field" id="duplicate-field" hidden><label for="duplicate">Original finding</label><select id="duplicate"></select></div>
+        <div class="field"><label for="rationale">Reason</label><textarea id="rationale" maxlength="6000" placeholder="Why is this finding correct or incorrect?"></textarea></div>
+        <div class="field"><label for="evidence">Evidence</label><textarea id="evidence" maxlength="6000" placeholder="File and lines, test result, or source link"></textarea></div>
+        <button type="submit" class="primary">Save decision</button>
+      </form>
+      <div class="navigation"><button id="previous">← Previous</button><button id="next">Next →</button></div>
+    </section>
+  </div>
+</main>
+<script type="application/json" id="workbench-data">__DATA__</script>
+<script id="workbench-digest" type="application/json">"__DIGEST__"</script>
+<script>__SCRIPT__</script>
+</body>
+</html>

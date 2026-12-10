@@ -94,7 +94,7 @@ def manifest_digest(entries: tuple[SnapshotManifestEntry, ...]) -> str:
 
 # Per-entry identity used to detect a change between discovery and use, and to
 # compare the source tree before and after copying.
-_Identity = tuple[int, int, int, int, int, int]
+_Identity = tuple[int, int, int, int, int, int, int]
 
 
 def _identity(info: os.stat_result) -> _Identity:
@@ -105,11 +105,36 @@ def _identity(info: os.stat_result) -> _Identity:
         info.st_size,
         int(info.st_mtime_ns),
         getattr(info, "st_nlink", 0),
+        stat.S_IMODE(info.st_mode),
     )
+
+
+@dataclass(frozen=True)
+class SnapshotLimits:
+    max_file_bytes: int
+    max_total_bytes: int
+    max_files: int
+    max_directories: int
+    max_entries: int
+    max_depth: int
+    max_manifest_entries: int
+
+    @classmethod
+    def for_packs(cls) -> SnapshotLimits:
+        return cls(
+            max_file_bytes=limits.PACK_FILE_BYTES,
+            max_total_bytes=limits.SNAPSHOT_MAX_TOTAL_BYTES,
+            max_files=limits.SNAPSHOT_MAX_FILES,
+            max_directories=limits.SNAPSHOT_MAX_DIRS,
+            max_entries=limits.SNAPSHOT_MAX_ENTRIES,
+            max_depth=limits.SNAPSHOT_MAX_DEPTH,
+            max_manifest_entries=limits.SNAPSHOT_MANIFEST_ENTRIES,
+        )
 
 
 @dataclass
 class _WalkState:
+    limits: SnapshotLimits = field(default_factory=SnapshotLimits.for_packs)
     entry_count: int = 0
     file_count: int = 0
     dir_count: int = 0
@@ -214,13 +239,13 @@ def _copy_one_file(
                 if not chunk:
                     break
                 size += len(chunk)
-                if size > limits.PACK_FILE_BYTES:
+                if size > state.limits.max_file_bytes:
                     raise SnapshotError(
                         "total_bytes_exceeded",
                         f"pack file exceeds the per-file limit: {relative!r}",
                     )
                 state.total_bytes += len(chunk)
-                if state.total_bytes > limits.SNAPSHOT_MAX_TOTAL_BYTES:
+                if state.total_bytes > state.limits.max_total_bytes:
                     raise SnapshotError("total_bytes_exceeded", "pack exceeds the total byte limit")
                 digest.update(chunk)
                 _write_all(out, chunk)
@@ -242,7 +267,14 @@ def _copy_one_file(
     intended = _mode_for(before, is_dir=False)
     os.chmod(dst, intended)
     actual = dst.lstat().st_mode & 0o777
-    _verify_destination(dst, size, digest.hexdigest(), intended, relative)
+    _verify_destination(
+        dst,
+        size,
+        digest.hexdigest(),
+        intended,
+        relative,
+        max_file_bytes=state.limits.max_file_bytes,
+    )
     # Seal the mode the filesystem actually stored: POSIX keeps the intended bits,
     # while Windows ignores them (so this is the read-back value). The seal and the
     # verify() rebuild both read this same value, so a later chmod is still detected.
@@ -258,7 +290,15 @@ def _safe_unlink(path: Path) -> None:
         pass
 
 
-def _verify_destination(dst: Path, size: int, sha: str, mode: int, relative: str) -> None:
+def _verify_destination(
+    dst: Path,
+    size: int,
+    sha: str,
+    mode: int,
+    relative: str,
+    *,
+    max_file_bytes: int,
+) -> None:
     """The copied file must be a regular file of the exact size, bytes and (POSIX) mode."""
     dinfo = dst.lstat()
     # The exact intended-mode check applies only where chmod sets POSIX bits exactly;
@@ -271,7 +311,7 @@ def _verify_destination(dst: Path, size: int, sha: str, mode: int, relative: str
         )
     fd = os.open(dst, _FILE_FLAGS)
     try:
-        read_size, read_sha = _hash_fd(fd, limit=limits.PACK_FILE_BYTES)
+        read_size, read_sha = _hash_fd(fd, limit=max_file_bytes)
     finally:
         os.close(fd)
     if read_size != size or read_sha != sha:
@@ -295,12 +335,12 @@ def _classify(state: _WalkState, name: str, info: os.stat_result, relative: str)
         raise SnapshotError("symlink_found", f"pack contains a symlink: {relative!r}")
     if stat.S_ISDIR(info.st_mode):
         state.dir_count += 1
-        if state.dir_count > limits.SNAPSHOT_MAX_DIRS:
+        if state.dir_count > state.limits.max_directories:
             raise SnapshotError("directory_count_exceeded", "pack exceeds the directory limit")
         return "dir"
     if stat.S_ISREG(info.st_mode):
         state.file_count += 1
-        if state.file_count > limits.SNAPSHOT_MAX_FILES:
+        if state.file_count > state.limits.max_files:
             raise SnapshotError("file_count_exceeded", "pack exceeds the file limit")
         return "file"
     raise SnapshotError(
@@ -315,7 +355,7 @@ def _enumerate(
     collected: list[tuple[str, os.stat_result, str]] = []
     for entry in entries_iter:
         state.entry_count += 1
-        if state.entry_count > limits.SNAPSHOT_MAX_ENTRIES:
+        if state.entry_count > state.limits.max_entries:
             raise SnapshotError("entry_count_exceeded", "pack exceeds the total entry limit")
         info = entry.stat(follow_symlinks=False)
         relative = f"{prefix}{entry.name}"
@@ -333,7 +373,7 @@ def _walk_fd(
     visit_file: _VisitFile,
     visit_dir: _VisitDir,
 ) -> Iterator[SnapshotManifestEntry]:
-    if depth > limits.SNAPSHOT_MAX_DEPTH:
+    if depth > state.limits.max_depth:
         raise SnapshotError("path_too_deep", "pack path depth exceeds the limit")
     with os.scandir(parent_fd) as iterator:
         children = _enumerate(iterator, state, prefix)
@@ -375,7 +415,7 @@ def _walk_path(
     visit_file: _VisitFile,
     visit_dir: _VisitDir,
 ) -> Iterator[SnapshotManifestEntry]:
-    if depth > limits.SNAPSHOT_MAX_DEPTH:
+    if depth > state.limits.max_depth:
         raise SnapshotError("path_too_deep", "pack path depth exceeds the limit")
     with os.scandir(directory) as iterator:
         children = _enumerate(iterator, state, prefix)
@@ -463,10 +503,14 @@ def _secure_walk(
 # --------------------------------------------------------------------------- #
 
 
-def _source_identity(root: Path, root_info: os.stat_result) -> dict[str, _Identity]:
+def _source_identity(
+    root: Path,
+    root_info: os.stat_result,
+    snapshot_limits: SnapshotLimits,
+) -> dict[str, _Identity]:
     """Securely walk the source read-only and map every entry to its identity."""
     identity: dict[str, _Identity] = {"": _identity(root_info)}
-    state = _WalkState()
+    state = _WalkState(limits=snapshot_limits)
 
     def on_file(relative: str, opener: _Opener, info: os.stat_result) -> None:
         identity[relative] = _identity(info)
@@ -482,12 +526,15 @@ def _source_identity(root: Path, root_info: os.stat_result) -> dict[str, _Identi
 
 
 def _copy_tree(
-    source: Path, dst_root: Path, root_info: os.stat_result
+    source: Path,
+    dst_root: Path,
+    root_info: os.stat_result,
+    snapshot_limits: SnapshotLimits,
 ) -> tuple[list[SnapshotManifestEntry], _WalkState]:
     """Securely copy ``source`` into ``dst_root`` and return the manifest + counters."""
     manifest: list[SnapshotManifestEntry] = []
     inodes: set[tuple[int, int]] = set()
-    state = _WalkState()
+    state = _WalkState(limits=snapshot_limits)
     manifest.append(SnapshotManifestEntry(kind="dir", path="", size=0, sha256="", mode=0o755))
 
     def on_dir(relative: str, info: os.stat_result) -> SnapshotManifestEntry:
@@ -504,13 +551,16 @@ def _copy_tree(
     return manifest, state
 
 
-def _scan_snapshot_manifest(root: Path) -> list[SnapshotManifestEntry]:
+def _scan_snapshot_manifest(
+    root: Path,
+    snapshot_limits: SnapshotLimits,
+) -> list[SnapshotManifestEntry]:
     """Securely rebuild the full manifest from a sealed snapshot tree (for verify)."""
     root_info = root.lstat()
     manifest: list[SnapshotManifestEntry] = [
         SnapshotManifestEntry(kind="dir", path="", size=0, sha256="", mode=0o755)
     ]
-    state = _WalkState()
+    state = _WalkState(limits=snapshot_limits)
 
     def on_dir(relative: str, info: os.stat_result) -> SnapshotManifestEntry:
         return SnapshotManifestEntry(
@@ -520,7 +570,13 @@ def _scan_snapshot_manifest(root: Path) -> list[SnapshotManifestEntry]:
     def on_file(relative: str, opener: _Opener, info: os.stat_result) -> SnapshotManifestEntry:
         fd = opener()
         try:
-            size, sha = _hash_fd(fd, limit=limits.PACK_FILE_BYTES)
+            size, sha = _hash_fd(fd, limit=state.limits.max_file_bytes)
+            state.total_bytes += size
+            if state.total_bytes > state.limits.max_total_bytes:
+                raise SnapshotError(
+                    "total_bytes_exceeded",
+                    "snapshot exceeds the total byte limit during verification",
+                )
         finally:
             os.close(fd)
         return SnapshotManifestEntry(
@@ -549,6 +605,7 @@ class PackSnapshot:
     file_count: int
     dir_count: int
     total_bytes: int
+    limits: SnapshotLimits
 
     def load(self) -> list:
         from arena.benchmark.case_loader import load_cases
@@ -569,18 +626,22 @@ class PackSnapshot:
         component, not the whole seal.
         """
         try:
-            rebuilt = tuple(_scan_snapshot_manifest(self.root))
+            rebuilt = tuple(_scan_snapshot_manifest(self.root, self.limits))
         except SnapshotError as exc:
             raise SnapshotError(
                 "snapshot_changed_after_sealing", "the snapshot tree changed"
             ) from exc
         if manifest_digest(rebuilt) != self.manifest_digest:
             raise SnapshotError("snapshot_changed_after_sealing", "the snapshot manifest changed")
-        if pack_checksum(self.root) != self.checksum:
+        if pack_checksum(self.root, max_file_bytes=self.limits.max_file_bytes) != self.checksum:
             raise SnapshotError("snapshot_changed_after_sealing", "the snapshot content changed")
 
 
-def _assert_source_unchanged(source: Path, before: dict[str, _Identity]) -> None:
+def _assert_source_unchanged(
+    source: Path,
+    before: dict[str, _Identity],
+    snapshot_limits: SnapshotLimits,
+) -> None:
     """Re-scan the source and require the COMPLETE tree (files and dirs) to match."""
     try:
         root_info = source.lstat()
@@ -588,13 +649,18 @@ def _assert_source_unchanged(source: Path, before: dict[str, _Identity]) -> None
         raise SnapshotError("tree_changed_during_copy", "the pack source disappeared") from exc
     if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
         raise SnapshotError("tree_changed_during_copy", "the pack root changed during copy")
-    after = _source_identity(source, root_info)
+    after = _source_identity(source, root_info, snapshot_limits)
     if after != before:
         raise SnapshotError("tree_changed_during_copy", "the pack tree changed during copy")
 
 
 @contextmanager
-def snapshot_pack(source: Path) -> Iterator[PackSnapshot]:
+def snapshot_pack(
+    source: Path,
+    *,
+    snapshot_limits: SnapshotLimits | None = None,
+    verify_source_on_exit: bool = False,
+) -> Iterator[PackSnapshot]:
     """Securely copy ``source`` into a sealed, verified, self-cleaning snapshot.
 
     Usage::
@@ -614,31 +680,35 @@ def snapshot_pack(source: Path) -> Iterator[PackSnapshot]:
         raise SnapshotError("unsafe_file_type", f"pack source is not a directory: {source}")
 
     # Capture the complete source identity first, copy, then require an exact match.
-    identity_before = _source_identity(source, root_info)
+    policy = snapshot_limits or SnapshotLimits.for_packs()
+    identity_before = _source_identity(source, root_info, policy)
 
     temp_root = Path(tempfile.mkdtemp(prefix="arena-snapshot-"))
     try:
         snapshot_root = temp_root / "pack"
         os.mkdir(snapshot_root, 0o755)
-        manifest_list, state = _copy_tree(source, snapshot_root, root_info)
-        _assert_source_unchanged(source, identity_before)
-        if len(manifest_list) > limits.SNAPSHOT_MANIFEST_ENTRIES:
+        manifest_list, state = _copy_tree(source, snapshot_root, root_info, policy)
+        _assert_source_unchanged(source, identity_before, policy)
+        if len(manifest_list) > policy.max_manifest_entries:
             raise SnapshotError("file_count_exceeded", "pack exceeds the snapshot manifest limit")
         manifest = tuple(manifest_list)
         snapshot = PackSnapshot(
             source=source,
             root=snapshot_root,
-            checksum=pack_checksum(snapshot_root),
+            checksum=pack_checksum(snapshot_root, max_file_bytes=policy.max_file_bytes),
             manifest_digest=manifest_digest(manifest),
             stored_checksum=stored_checksum(snapshot_root),
             manifest=manifest,
             file_count=state.file_count,
             dir_count=state.dir_count,
             total_bytes=state.total_bytes,
+            limits=policy,
         )
         yield snapshot
         # Belt-and-suspenders: re-verify the full seal on normal exit (consumers also
         # verify before sealing their own evidence).
         snapshot.verify()
+        if verify_source_on_exit:
+            _assert_source_unchanged(source, identity_before, policy)
     finally:
         shutil.rmtree(temp_root, ignore_errors=True)

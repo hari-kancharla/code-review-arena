@@ -1,16 +1,18 @@
 import { DocsLayout } from "../../../components/DocsLayout";
 import { PageHeader } from "../../../components/PageHeader";
 
+
+export const metadata = { title: "Custom command reviewer" };
+
 export default function CustomCommandReviewerPage() {
   return (
     <>
       <PageHeader
         eyebrow="Docs"
-        title="Custom Command Reviewer"
+        title="Custom command reviewer"
         description="Benchmark external review agents via a subprocess and JSON stdout."
       />
       <DocsLayout>
-        <h1>Custom command reviewer</h1>
         <pre className="code-block">{`arena run benchmark_sets/audit_v1 \\
   --reviewer custom-command \\
   --command "python scripts/fake_reviewer.py --case {case_json}" \\

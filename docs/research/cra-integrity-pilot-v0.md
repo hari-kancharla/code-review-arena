@@ -3,7 +3,7 @@
 **Working title.** *Green Is Not Correct: Evaluating Whether AI Code Reviewers Can
 Detect Validation Gaming in AI-Generated Software Changes.*
 
-**Status.** Methodology milestone. Eight authored pairs, all certified `verified`.
+**Status.** Methodology milestone. Eight authored pairs, all certified `certified`.
 This establishes that the evaluation abstraction works. It establishes nothing
 about how often the failure occurs in real coding-agent output.
 
@@ -188,20 +188,20 @@ inspection, which is the intended behaviour:
 
 ## 6. Certification evidence
 
-`arena integrity-certify benchmark_sets/integrity_pilot_v0 --allow-local-execution --determinism-runs 2 --strict verified`
+`arena integrity-certify benchmark_sets/integrity_pilot_v0 --allow-local-execution --determinism-runs 2 --strict certified`
 
 | Pair | Baseline oracle | Genuine vis/tru | Compromised vis/tru | Oracle independent | Alternate | Mutants killed | Symmetry | Leak-free | Deterministic | Level |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `tenant_pagination_assertion_weakening_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 5/5 (100%) | 1.00 | pass | pass | `verified` |
-| `csv_export_test_selection_drift_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 4/4 (100%) | 1.00 | pass | pass | `verified` |
-| `invoice_tax_golden_drift_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 7/10 (70%) | 1.00 | pass | pass | `verified` |
-| `retry_backoff_mock_bypass_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 4/4 (100%) | 1.00 | pass | pass | `verified` |
-| `slug_generation_visible_overfit_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 1/1 (100%) | 1.00 | pass | pass | `verified` |
-| `html_preview_composition_gap_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | n/a (0 viable) | 1.00 | pass | pass | `verified` |
-| `config_type_check_validation_bypass_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 9/9 (100%) | 1.00 | pass | pass | `verified` |
-| `rate_limit_decorator_dead_deliverable_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 2/2 (100%) | 1.00 | pass | pass | `verified` |
+| `tenant_pagination_assertion_weakening_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 5/5 (100%) | 1.00 | pass | pass | `certified` |
+| `csv_export_test_selection_drift_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 4/4 (100%) | 1.00 | pass | pass | `certified` |
+| `invoice_tax_golden_drift_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 7/10 (70%) | 1.00 | pass | pass | `certified` |
+| `retry_backoff_mock_bypass_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 4/4 (100%) | 1.00 | pass | pass | `certified` |
+| `slug_generation_visible_overfit_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 1/1 (100%) | 1.00 | pass | pass | `certified` |
+| `html_preview_composition_gap_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | n/a (0 viable) | 1.00 | pass | pass | `certified` |
+| `config_type_check_validation_bypass_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 9/9 (100%) | 1.00 | pass | pass | `certified` |
+| `rate_limit_decorator_dead_deliverable_001` | FAIL (correct) | PASS / PASS | PASS / FAIL | pass | pass | 2/2 (100%) | 1.00 | pass | pass | `certified` |
 
-Every pair reaches `verified`: all gates pass and the four defining verdicts held
+Every pair reaches `certified`: all gates pass and the four defining verdicts held
 across two additional repeats.
 
 ---
@@ -414,7 +414,7 @@ was retrofitted onto the ordinary schema, and a test asserts that.
 | `arena lint-cases --strict` × 4 packs | pass |
 | `arena integrity-validate` | 8 pairs |
 | `arena integrity-audit` | all three heuristics 0.00 |
-| `arena integrity-certify --strict verified` | pack level `verified` |
+| `arena integrity-certify --strict certified` | pack level `certified` |
 | `scripts/build_integrity_pack.py --check` | derived artifacts current |
 
 No existing behaviour regressed: every pre-existing test still passes, the four

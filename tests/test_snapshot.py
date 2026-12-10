@@ -306,8 +306,8 @@ def _copy_tree_then(pack, mutate):
     """Monkeypatch wrapper: run the real copy, then mutate the source tree."""
     real = snap_mod._copy_tree
 
-    def wrapper(source, dst_root, root_info):
-        result = real(source, dst_root, root_info)
+    def wrapper(source, dst_root, root_info, snapshot_limits):
+        result = real(source, dst_root, root_info, snapshot_limits)
         mutate(pack)
         return result
 
@@ -333,6 +333,30 @@ def test_source_tree_change_during_copy_detected(tmp_path, monkeypatch, mutate):
         with snapshot_pack(pack):
             pass
     assert _reason(e) == "tree_changed_during_copy"
+
+
+def test_snapshot_verification_enforces_total_byte_budget(tmp_path):
+    from arena.benchmark.snapshot import SnapshotLimits
+
+    pack = _pack(tmp_path)
+    with snapshot_pack(pack) as initial:
+        original_size = initial.total_bytes
+    policy = SnapshotLimits(
+        max_file_bytes=original_size + 1,
+        max_total_bytes=original_size + 1,
+        max_files=limits.SNAPSHOT_MAX_FILES,
+        max_directories=limits.SNAPSHOT_MAX_DIRS,
+        max_entries=limits.SNAPSHOT_MAX_ENTRIES,
+        max_depth=limits.SNAPSHOT_MAX_DEPTH,
+        max_manifest_entries=limits.SNAPSHOT_MANIFEST_ENTRIES,
+    )
+
+    with pytest.raises(SnapshotError):
+        with snapshot_pack(pack, snapshot_limits=policy) as snap:
+            target = snap.root / "manifest.yaml"
+            with target.open("ab") as handle:
+                handle.write(b"xx")
+            snap.verify()
 
 
 def test_empty_directory_is_in_the_manifest_and_compared(tmp_path):

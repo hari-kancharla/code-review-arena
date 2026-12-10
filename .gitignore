@@ -52,3 +52,6 @@ docs/reports/audit-v1-results.md
 
 # Local experiment archive; never part of this repository:
 /.experiments-archive/
+
+# Local study config with agent search terms; kept out of the repository
+scripts/real_pr_study.local.json

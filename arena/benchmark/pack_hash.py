@@ -34,7 +34,7 @@ def _content_files(benchmark_dir: Path) -> list[Path]:
     return files
 
 
-def pack_checksum(benchmark_dir: Path) -> str:
+def pack_checksum(benchmark_dir: Path, *, max_file_bytes: int = PACK_FILE_BYTES) -> str:
     """SHA-256 over sorted relative paths and file bytes of the pack.
 
     Framing per file: sorted relative POSIX path, NUL, exact bytes, NUL. Phase 1C
@@ -44,7 +44,7 @@ def pack_checksum(benchmark_dir: Path) -> str:
     for path in _content_files(benchmark_dir):
         digest.update(path.relative_to(benchmark_dir).as_posix().encode("utf-8"))
         digest.update(b"\0")
-        digest.update(read_bytes_bounded(path, PACK_FILE_BYTES, label="pack file"))
+        digest.update(read_bytes_bounded(path, max_file_bytes, label="pack file"))
         digest.update(b"\0")
     return digest.hexdigest()
 

@@ -5,10 +5,14 @@ services:
     image: code-review-arena-api:local
     command: arena serve --host 0.0.0.0 --port 8000
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       ARENA_DB_PATH: /app/data/arena.db
       ARENA_RUNS_DIR: /app/runs
+      ARENA_API_TOKEN: ${ARENA_API_TOKEN:?set ARENA_API_TOKEN before starting Compose}
+      ARENA_SERVER_ALLOW_UNAUTHENTICATED_WRITES: "0"
+      ARENA_SERVER_ALLOW_LOCAL_EXECUTION: "0"
+      ARENA_SERVER_ALLOW_DOCKER_EXECUTION: "0"
     volumes:
       - ./runs:/app/runs
       - ./data:/app/data
@@ -22,9 +26,10 @@ services:
     build: ./dashboard
     image: code-review-arena-dashboard:local
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       ARENA_API_URL: http://api:8000
+      ARENA_API_WRITE_TOKEN: ${ARENA_API_TOKEN:?set ARENA_API_TOKEN before starting Compose}
     depends_on:
       api:
         condition: service_healthy

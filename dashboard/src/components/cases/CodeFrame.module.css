@@ -1,0 +1,121 @@
+/* The dark code frame on a case page. One surface: a name line, the listing, and
+ * for a long listing a fold control. No border, no inner boxes. */
+
+.frame {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  margin: 0;
+  min-width: 0;
+}
+.bar {
+  align-items: center;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg-muted);
+  display: flex;
+  font: 400 0.75rem/1 var(--font-mono);
+  gap: 16px;
+  padding: 6px 6px 6px 16px;
+}
+.name {
+  color: var(--fg);
+  font-weight: 500;
+}
+.count {
+  margin-right: auto;
+}
+.copy {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--fg-body);
+  cursor: pointer;
+  flex: none;
+  font: 500 0.75rem/1 var(--font-mono);
+  min-height: 30px;
+  min-width: 64px;
+  padding: 0 10px;
+  transition: border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.copy:hover {
+  border-color: var(--fg);
+  color: var(--fg);
+}
+
+/* ---- Listing ------------------------------------------------------------------ */
+
+.body {
+  overflow-x: auto;
+  padding: 14px 0;
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+}
+.body:focus-visible {
+  outline-offset: -2px;
+}
+/* The listing scrolls here, both ways, so its own scroller is switched off and it
+   grows to its longest line: added and removed lines keep their full-width band. */
+.body pre {
+  min-width: 100%;
+  overflow: visible;
+  width: max-content;
+}
+.body[data-state="folded"] {
+  max-height: calc(var(--fold) * 0.75rem * 1.7 + 14px);
+  overflow-y: hidden;
+  padding-bottom: 0;
+}
+.body[data-state="open"] {
+  max-height: min(76vh, 960px);
+  overflow-y: auto;
+}
+.fold {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  color: var(--fg);
+  cursor: pointer;
+  display: flex;
+  font: 400 0.8125rem/1 var(--font-mono);
+  gap: 16px;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 16px;
+  text-align: left;
+  transition: background-color var(--dur-fast) ease;
+  width: 100%;
+}
+.fold:hover {
+  background: var(--fill-hover);
+}
+.fold:focus-visible {
+  outline-offset: -2px;
+}
+.fold span {
+  color: var(--fg-muted);
+  font-size: 0.75rem;
+}
+
+/* ---- One command -------------------------------------------------------------- */
+
+.command {
+  align-items: center;
+  background: var(--code-bg);
+  display: inline-flex;
+  gap: 20px;
+  max-width: 100%;
+  padding: 4px 4px 4px 14px;
+}
+.command .commandText {
+  background: none;
+  border: 0;
+  color: var(--code-fg);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+  padding: 0;
+}
+
+@media (max-width: 767px) {
+  .copy {
+    min-height: 44px;
+  }
+}

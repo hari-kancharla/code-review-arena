@@ -1,0 +1,899 @@
+/* Evaluation flow.
+ *
+ * 1280px and up: a horizontal repair track with a stopped lane beneath it. Every
+ * station hangs its labels 14px right of one vertical axis: what enters on top,
+ * the name above the track, the count below it, the exit below that.
+ * 960px to 1279px: the same list as a table beside a vertical track.
+ * Below 960px: a vertical track with stacked rows and short exit stubs.
+ *
+ * Ink lines carry cases. Grey lines carry inputs. Filled squares continue, hollow
+ * squares stopped, purple is repaired: the marks come from components/viz/Trace.
+ */
+
+.figure {
+  --ink: var(--fg);
+  --feed: var(--line-strong);
+  /* Repair path weight. 1.5px only where a device pixel can draw it evenly. */
+  --tw: 1px;
+  /* Delay before the track starts to draw, so the fade-in does not hide it. */
+  --t0: 120ms;
+  margin: 0;
+}
+@media (min-resolution: 1.5dppx) {
+  .figure {
+    --tw: 1.5px;
+  }
+}
+
+.stage {
+  position: relative;
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---- Type --------------------------------------------------------------------- */
+
+.figure .name {
+  color: var(--fg);
+  font: 500 0.9375rem/1.25 var(--font-sans);
+  letter-spacing: -0.01em;
+}
+.figure .out,
+.figure .enters,
+.figure .stop,
+.figure .join,
+.figure .joinStop,
+.figure .rejoin,
+.figure .laneLabel,
+.figure .caption {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.35 var(--font-mono);
+  margin: 0;
+}
+.figure b {
+  color: var(--fg);
+  font: 500 1.375rem/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.figure .reason {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+}
+.figure .caption {
+  margin-top: 28px;
+}
+
+/* A mark from the trace kit on a paper ground, so no line shows through it. */
+.node,
+.exit,
+.swatch {
+  background: var(--bg);
+  display: flex;
+  flex: none;
+  height: 12px;
+  width: 12px;
+}
+
+/* Read aloud, never drawn. */
+.never {
+  clip-path: inset(50%);
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* ---- Below 1280px: a vertical track --------------------------------------------- */
+
+@media (max-width: 1279px) {
+  .stage {
+    /* Track, second column (parallel branch and stopped marks), text. */
+    --a: 6px;
+    --b: 26px;
+    --in: 46px;
+  }
+  .step {
+    display: grid;
+    position: relative;
+  }
+  .step:last-child {
+    padding-bottom: 0;
+  }
+
+  /* Each row draws the track from its own node down to the next one. */
+  .step::before {
+    background: var(--ink);
+    bottom: -10px;
+    content: "";
+    left: calc(var(--a) - var(--tw) / 2);
+    position: absolute;
+    top: 10px;
+    transform-origin: 50% 0;
+    width: var(--tw);
+  }
+  .step:last-child::before {
+    content: none;
+  }
+  .step > .node {
+    grid-column: auto;
+    left: 0;
+    position: absolute;
+    top: 4px;
+    z-index: 1;
+  }
+
+  .head {
+    display: contents;
+  }
+  .figure .name {
+    grid-row: 1;
+    line-height: 20px;
+  }
+  .outs {
+    align-content: start;
+    display: grid;
+    grid-row: 1;
+    row-gap: 4px;
+  }
+  .out {
+    align-items: baseline;
+    column-gap: 6px;
+    display: inline-flex;
+    white-space: nowrap;
+  }
+  .figure b {
+    font-size: 1.25rem;
+    line-height: 20px;
+  }
+  .swatch {
+    align-self: center;
+  }
+  .figure .enters,
+  .figure .stop,
+  .figure .join,
+  .figure .joinStop,
+  .figure .rejoin {
+    line-height: 20px;
+  }
+  .figure .enters {
+    color: var(--fg);
+  }
+  .figure .reason {
+    display: block;
+    line-height: 16px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Tests and validators run side by side: the track splits above Tests and the
+     second line carries the Validators node down to the rejoin. */
+  .step[data-step="tests"]::after {
+    background: var(--ink);
+    bottom: 0;
+    content: "";
+    left: calc(var(--b) - var(--tw) / 2);
+    position: absolute;
+    top: -14px;
+    width: var(--tw);
+  }
+  .step[data-step="tests"] .head::before {
+    background: var(--ink);
+    content: "";
+    height: var(--tw);
+    left: var(--a);
+    position: absolute;
+    top: -14px;
+    width: calc(var(--b) - var(--a));
+  }
+  .step[data-step="validators"] > .node {
+    left: calc(var(--b) - 6px);
+  }
+  .step > .branch {
+    background: var(--ink);
+    grid-column: 1;
+    justify-self: start;
+    margin-left: calc(var(--b) - var(--tw) / 2);
+    width: var(--tw);
+  }
+}
+
+/* ---- Below 960px: stacked rows, exits as stubs ---------------------------------- */
+
+@media (max-width: 959px) {
+  .lines {
+    display: none;
+  }
+  .steps {
+    max-width: 520px;
+  }
+  .step {
+    grid-template-columns: var(--in) minmax(0, 1fr) auto;
+    padding-bottom: 28px;
+    row-gap: 4px;
+  }
+  .step > * {
+    grid-column: 2 / -1;
+  }
+  .figure .name {
+    grid-column: 2;
+  }
+  .outs {
+    grid-column: 3;
+    justify-items: end;
+    margin-left: 12px;
+  }
+  .figure .enters {
+    grid-row: 2;
+  }
+  /* Metrics prints two counts: the second sits beside the input line. */
+  .step[data-step="metrics"] .outs {
+    grid-row: 1 / span 2;
+  }
+  .step[data-step="metrics"] .enters {
+    grid-column: 2;
+  }
+  .key {
+    color: var(--fg-faint);
+  }
+
+  /* An exit: a short stub from the track to a hollow square. */
+  .stub {
+    position: relative;
+  }
+  .stub::before {
+    background: var(--ink);
+    content: "";
+    height: 1px;
+    left: calc(var(--a) - var(--in));
+    position: absolute;
+    top: 9.5px;
+    transform-origin: 0 50%;
+    width: 14px;
+  }
+  .exit {
+    left: calc(20px - var(--in));
+    position: absolute;
+    top: 4px;
+  }
+  /* Stopped cases come back in at the seal: the stub points at the track. */
+  .rejoin.stub::before {
+    width: 26px;
+  }
+  .rejoin::after {
+    border-bottom: 4px solid transparent;
+    border-right: 6px solid var(--ink);
+    border-top: 4px solid transparent;
+    content: "";
+    left: calc(var(--a) - var(--in) + 2px);
+    position: absolute;
+    top: 6px;
+  }
+
+  /* The second line runs past the Validators rows and turns into the rejoin node. */
+  .step > .branch {
+    grid-row: 1 / span 3;
+    margin-bottom: -20px;
+  }
+  .figure .join {
+    align-items: baseline;
+    column-gap: 12px;
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    position: relative;
+  }
+  .join::before {
+    background: var(--ink);
+    content: "";
+    height: var(--tw);
+    left: calc(var(--a) - var(--in));
+    position: absolute;
+    top: calc(10px - var(--tw) / 2);
+    width: calc(var(--b) - var(--a) + var(--tw) / 2);
+  }
+  .join > .node {
+    left: calc(-1 * var(--in));
+    position: absolute;
+    top: 4px;
+    z-index: 1;
+  }
+}
+
+/* ---- 960px to 1279px: a table beside the track ---------------------------------- */
+
+@media (min-width: 960px) and (max-width: 1279px) {
+  .stage {
+    /* Track, step, count, what enters, what stops. */
+    --cols: var(--in) 196px 152px 176px minmax(0, 1fr);
+    --row: 40px;
+    --gap: 28px;
+  }
+  /* The two lane labels head the last two columns. */
+  .lines {
+    display: grid;
+    grid-template-columns: var(--cols);
+    padding-bottom: 14px;
+  }
+  .repair,
+  .lane {
+    display: none;
+  }
+  .laneLabel[data-lane="enters"] {
+    grid-column: 4;
+  }
+  .laneLabel[data-lane="stopped"] {
+    grid-column: 5;
+  }
+
+  /* Every row is one step of the track, so the nodes sit at an even pitch. */
+  .step {
+    align-items: start;
+    grid-auto-rows: minmax(var(--row), auto);
+    grid-template-columns: var(--cols);
+    padding-bottom: var(--gap);
+    row-gap: var(--gap);
+  }
+  .step > * {
+    grid-column: 5;
+  }
+  .figure .name {
+    grid-column: 2;
+  }
+  .outs {
+    grid-column: 3;
+  }
+  .figure .enters {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .key {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  /* The stopped column: hollow square, count, rule, recorded reason. Each cell
+     fills its row so the lane below can run from one row to the next. */
+  .figure .stop,
+  .figure .joinStop,
+  .figure .rejoin {
+    align-items: baseline;
+    align-self: stretch;
+    column-gap: 8px;
+    display: grid;
+    grid-row: 1;
+    grid-template-columns: 12px 28px minmax(0, 1fr);
+    position: relative;
+  }
+  .stop > *,
+  .joinStop > *,
+  .rejoinText > * {
+    grid-column: 3;
+  }
+  .rejoinText {
+    display: contents;
+  }
+  .stub > .exit {
+    align-self: start;
+    grid-column: 1;
+    margin-top: 4px;
+    position: relative;
+    z-index: 1;
+  }
+  .stub > b,
+  .rejoinText > b {
+    grid-column: 2;
+  }
+
+  /* The stopped lane runs down through the hollow squares and turns in at the
+     seal, where the stopped cases are sealed with the repaired ones. */
+  .stop::before,
+  .joinStop::before {
+    background: var(--ink);
+    bottom: calc(-10px - var(--gap));
+    content: "";
+    left: 5.5px;
+    position: absolute;
+    top: 10px;
+    transform-origin: 50% 0;
+    width: 1px;
+  }
+  .rejoin::before {
+    background: var(--ink);
+    content: "";
+    height: 1px;
+    left: -14px;
+    position: absolute;
+    top: 9.5px;
+    transform-origin: 100% 50%;
+    width: 20.5px;
+  }
+  .rejoin::after {
+    border-bottom: 4px solid transparent;
+    border-right: 7px solid var(--ink);
+    border-top: 4px solid transparent;
+    content: "";
+    left: -20px;
+    position: absolute;
+    top: 6px;
+  }
+
+  /* The rejoin row: its node on the track, its count, and the exit the pair shares. */
+  .step > .branch {
+    align-self: stretch;
+    grid-row: 1;
+    margin-bottom: calc(-10px - var(--gap));
+  }
+  .figure .join {
+    display: contents;
+  }
+  .join::before {
+    background: var(--ink);
+    content: "";
+    grid-column: 1;
+    grid-row: 2;
+    height: var(--tw);
+    margin-left: var(--a);
+    margin-top: calc(10px - var(--tw) / 2);
+    width: calc(var(--b) - var(--a) + var(--tw) / 2);
+  }
+  .join > .node {
+    grid-column: 1;
+    grid-row: 2;
+    margin-top: 4px;
+    position: relative;
+    z-index: 1;
+  }
+  .join > .why {
+    grid-column: 2;
+    grid-row: 2;
+    line-height: 20px;
+  }
+  .join > .out {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .figure .joinStop {
+    grid-row: 2;
+  }
+}
+
+/* ---- 1280px and up: a two-lane track --------------------------------------------- */
+
+@media (min-width: 1280px) {
+  .stage {
+    /* First axis, room right of the last axis, and the step between axes. */
+    --x0: 70px;
+    --r: 136px;
+    --pitch: calc((100% - var(--x0) - var(--r)) / 6);
+    /* Lanes: track, the two parallel branches, the stopped lane. */
+    --y0: 92px;
+    --yu: 64px;
+    --yl: 120px;
+    --ys: 216px;
+    height: 268px;
+  }
+
+  .lines,
+  .repair {
+    inset: 0;
+    position: absolute;
+  }
+  .lines > *,
+  .repair > * {
+    position: absolute;
+  }
+  .figure .laneLabel {
+    left: 0;
+    line-height: 16px;
+  }
+  .laneLabel[data-lane="enters"] {
+    top: 0;
+  }
+  .laneLabel[data-lane="stopped"] {
+    top: calc(var(--ys) - 8px);
+  }
+  .trackIn,
+  .trackOut {
+    background: var(--ink);
+    height: var(--tw);
+    top: calc(var(--y0) - var(--tw) / 2);
+  }
+  .trackIn {
+    left: var(--x0);
+    width: calc(var(--pitch) * 2.7);
+  }
+  .trackOut {
+    left: calc(var(--x0) + var(--pitch) * 3.3);
+    right: var(--r);
+  }
+  /* Tests on the upper edge, validators on the lower: one box, two parallel lines. */
+  .fork {
+    border: var(--tw) solid var(--ink);
+    box-sizing: border-box;
+    height: calc(var(--yl) - var(--yu) + var(--tw));
+    left: calc(var(--x0) + var(--pitch) * 2.7);
+    top: calc(var(--yu) - var(--tw) / 2);
+    width: calc(var(--pitch) * 0.6);
+  }
+  .lane {
+    background: var(--ink);
+    height: 1px;
+    left: calc(var(--x0) + var(--pitch));
+    top: calc(var(--ys) - 0.5px);
+    transform-origin: 0 50%;
+    width: calc(var(--pitch) * 4);
+  }
+
+  .step {
+    height: 100%;
+    left: calc(var(--x0) + var(--pitch) * var(--i));
+    position: absolute;
+    top: 0;
+    width: var(--pitch);
+  }
+  .step[data-step="metrics"] {
+    width: var(--r);
+  }
+
+  /* What enters: a grey line from the label down to the node. */
+  .step::before,
+  .step::after {
+    background: var(--feed);
+    content: "";
+    position: absolute;
+  }
+  .step::before {
+    height: calc(var(--y0) - 13.5px);
+    left: -0.5px;
+    top: 7.5px;
+    width: 1px;
+  }
+  .step::after {
+    height: 1px;
+    left: 0;
+    top: 7.5px;
+    width: 9px;
+  }
+  .step[data-step="tests"]::before {
+    height: calc(var(--yu) - 13.5px);
+  }
+  /* Validators sit on the lower line, so their input arrives from below. */
+  .step[data-step="validators"]::before {
+    height: 50.5px;
+    top: calc(var(--yl) + 6px);
+  }
+  .step[data-step="validators"]::after {
+    top: calc(var(--yl) + 55.5px);
+  }
+  .figure .enters {
+    left: 14px;
+    line-height: 16px;
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+  }
+  .step[data-step="validators"] .enters {
+    top: calc(var(--yl) + 48px);
+  }
+
+  .step > .node,
+  .join > .node {
+    left: -6px;
+    position: absolute;
+    top: calc(var(--y0) - 6px);
+    z-index: 1;
+  }
+  .step[data-step="tests"] > .node {
+    top: calc(var(--yu) - 6px);
+  }
+  .step[data-step="validators"] > .node {
+    top: calc(var(--yl) - 6px);
+  }
+
+  /* Name above the track, one word to a line; count below it. */
+  .figure .name {
+    bottom: calc(100% - var(--y0) + 14px);
+    font-size: 0.875rem;
+    left: 14px;
+    line-height: 18px;
+    overflow-wrap: normal;
+    position: absolute;
+    width: min-content;
+  }
+  .out {
+    align-items: baseline;
+    column-gap: 6px;
+    display: flex;
+    left: 14px;
+    position: absolute;
+    top: calc(var(--y0) + 12px);
+    white-space: nowrap;
+  }
+  .figure .out b {
+    line-height: 24px;
+  }
+  .out + .out {
+    top: calc(var(--y0) + 40px);
+  }
+  .swatch {
+    align-self: center;
+    margin-right: 2px;
+  }
+
+  /* The two parallel steps keep name and count on one line beside their node. */
+  .step[data-step="tests"] .head,
+  .step[data-step="validators"] .head {
+    align-items: baseline;
+    column-gap: 8px;
+    display: flex;
+    left: 14px;
+    position: absolute;
+    white-space: nowrap;
+  }
+  .step[data-step="tests"] .head {
+    bottom: calc(100% - var(--yu) + 14px);
+  }
+  .step[data-step="validators"] .head {
+    top: calc(var(--yl) + 14px);
+  }
+  .step[data-step="tests"] .head .name,
+  .step[data-step="validators"] .head .name,
+  .step[data-step="tests"] .head .out,
+  .step[data-step="validators"] .head .out {
+    position: static;
+    width: auto;
+  }
+  .step[data-step="tests"] .head b,
+  .step[data-step="validators"] .head b {
+    font-size: 0.75rem;
+    letter-spacing: 0;
+    line-height: 18px;
+  }
+
+  /* The lane labels say "enters" and "stopped" once; the words stay in the list
+     for readers who get it without the drawing. */
+  .key,
+  .why {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  /* An exit: an ink line from the node down to a hollow square on the stopped lane. */
+  .stub::before {
+    background: var(--ink);
+    content: "";
+    height: calc(var(--ys) - var(--y0) - 12px);
+    left: -0.5px;
+    position: absolute;
+    top: calc(var(--y0) + 6px);
+    transform-origin: 50% 0;
+    width: 1px;
+  }
+  .exit {
+    left: -6px;
+    position: absolute;
+    top: calc(var(--ys) - 6px);
+    z-index: 1;
+  }
+  .stub > b {
+    background: var(--bg);
+    left: 6px;
+    line-height: 24px;
+    padding: 0 8px;
+    position: absolute;
+    top: calc(var(--ys) - 12px);
+  }
+  .figure .stop .reason {
+    display: block;
+    left: 14px;
+    line-height: 16px;
+    position: absolute;
+    text-wrap: balance;
+    top: calc(var(--ys) + 18px);
+    width: calc(100% - 26px);
+  }
+
+  /* The rejoin sits one step right of the parallel pair, and so does their exit. */
+  .join > .node {
+    left: calc(100% - 6px);
+  }
+  .join .out {
+    left: calc(100% + 14px);
+  }
+  .joinStop.stub::before {
+    left: calc(100% - 0.5px);
+  }
+  .joinStop .exit {
+    left: calc(100% - 6px);
+  }
+  .joinStop > b {
+    left: calc(100% + 6px);
+  }
+  .step[data-step="tests"] .stop .reason,
+  .step[data-step="validators"] .stop .reason {
+    left: calc(100% + 14px);
+    width: max-content;
+  }
+  .step[data-step="validators"] .stop .reason {
+    top: calc(var(--ys) + 34px);
+  }
+
+  /* Stopped cases rise into the seal. */
+  .rejoin.stub::before {
+    height: calc(var(--ys) - var(--y0) - 5.5px);
+    transform-origin: 50% 100%;
+  }
+  .rejoin::after {
+    border-bottom: 7px solid var(--ink);
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    content: "";
+    left: -4px;
+    position: absolute;
+    top: calc(var(--y0) + 8px);
+  }
+  .rejoinText {
+    left: 14px;
+    line-height: 24px;
+    position: absolute;
+    top: calc(var(--ys) - 12px);
+    white-space: nowrap;
+  }
+}
+
+/* ---- Motion ----------------------------------------------------------------------
+ * The reveal runtime adds `.in` when the figure scrolls into view. The track draws
+ * in about 600ms, then the exits follow one after another. Hidden states apply only
+ * once the runtime has marked the page, so nothing is lost without JavaScript, and
+ * none of this applies under reduced motion. */
+
+@media (prefers-reduced-motion: no-preference) and (min-width: 1280px) {
+  :global([data-motion="on"]) .figure .repair {
+    clip-path: inset(-8px 100% -8px 0);
+  }
+  :global([data-motion="on"]) .figure .step > .node,
+  :global([data-motion="on"]) .figure .join > .node,
+  :global([data-motion="on"]) .figure .exit,
+  :global([data-motion="on"]) .figure .stub > b,
+  :global([data-motion="on"]) .figure .stop .reason,
+  :global([data-motion="on"]) .figure .rejoin::after,
+  :global([data-motion="on"]) .figure .rejoinText {
+    opacity: 0;
+  }
+  :global([data-motion="on"]) .figure .stub::before {
+    transform: scaleY(0);
+  }
+  :global([data-motion="on"]) .figure .lane {
+    transform: scaleX(0);
+  }
+
+  :global([data-motion="on"]) .figure:global(.in) .repair {
+    clip-path: inset(-8px 0 -8px 0);
+    transition: clip-path 600ms linear var(--t0);
+  }
+  /* Each node appears as the line reaches it. */
+  :global([data-motion="on"]) .figure:global(.in) .step > .node {
+    opacity: 1;
+    transition: opacity 120ms linear calc(var(--t0) + 30ms + var(--i) * 85ms);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .join > .node {
+    opacity: 1;
+    transition: opacity 120ms linear calc(var(--t0) + 115ms + var(--i) * 85ms);
+  }
+  /* Exits drop left to right, starting as the track finishes. */
+  :global([data-motion="on"]) .figure:global(.in) .stub::before {
+    transform: none;
+    transition: transform 180ms var(--ease-out) calc(var(--t0) + 500ms + var(--i) * 110ms);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .exit,
+  :global([data-motion="on"]) .figure:global(.in) .stub > b,
+  :global([data-motion="on"]) .figure:global(.in) .stop .reason {
+    opacity: 1;
+    transition: opacity 140ms linear calc(var(--t0) + 640ms + var(--i) * 110ms);
+  }
+  /* The stopped lane runs through them and rises into the seal. */
+  :global([data-motion="on"]) .figure:global(.in) .lane {
+    transform: none;
+    transition: transform 380ms linear calc(var(--t0) + 800ms);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .rejoin.stub::before {
+    transition: transform 140ms linear calc(var(--t0) + 1180ms);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .rejoin::after,
+  :global([data-motion="on"]) .figure:global(.in) .rejoinText {
+    opacity: 1;
+    transition: opacity 140ms linear calc(var(--t0) + 1320ms);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 1279px) {
+  :global([data-motion="on"]) .figure .step::before {
+    transform: scaleY(0);
+  }
+  :global([data-motion="on"]) .figure .node,
+  :global([data-motion="on"]) .figure .exit,
+  :global([data-motion="on"]) .figure .step[data-step="tests"]::after,
+  :global([data-motion="on"]) .figure .step[data-step="tests"] .head::before,
+  :global([data-motion="on"]) .figure .branch,
+  :global([data-motion="on"]) .figure .join::before,
+  :global([data-motion="on"]) .figure .rejoin::after {
+    opacity: 0;
+  }
+
+  /* The track draws top to bottom, one row after another. */
+  :global([data-motion="on"]) .figure:global(.in) .step::before {
+    transform: none;
+    transition: transform 85ms linear calc(var(--t0) + var(--n) * 85ms);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .node,
+  :global([data-motion="on"]) .figure:global(.in) .step[data-step="tests"]::after,
+  :global([data-motion="on"]) .figure:global(.in) .step[data-step="tests"] .head::before,
+  :global([data-motion="on"]) .figure:global(.in) .branch {
+    opacity: 1;
+    transition: opacity 120ms linear calc(var(--t0) + var(--n) * 85ms);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .join > .node,
+  :global([data-motion="on"]) .figure:global(.in) .join::before {
+    opacity: 1;
+    transition: opacity 120ms linear calc(var(--t0) + 45ms + var(--n) * 85ms);
+  }
+  /* Then the exits, top to bottom. */
+  :global([data-motion="on"]) .figure:global(.in) .exit,
+  :global([data-motion="on"]) .figure:global(.in) .rejoin::after {
+    opacity: 1;
+    transition: opacity 140ms linear calc(var(--t0) + 640ms + var(--n) * 70ms);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 959px) {
+  :global([data-motion="on"]) .figure .stub::before {
+    transform: scaleX(0);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .stub::before {
+    transform: none;
+    transition: transform 160ms var(--ease-out) calc(var(--t0) + 520ms + var(--n) * 70ms);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (min-width: 960px) and (max-width: 1279px) {
+  :global([data-motion="on"]) .figure .stop::before,
+  :global([data-motion="on"]) .figure .joinStop::before {
+    transform: scaleY(0);
+  }
+  :global([data-motion="on"]) .figure .rejoin::before {
+    transform: scaleX(0);
+  }
+  /* The stopped lane follows the exits down and turns in at the seal. */
+  :global([data-motion="on"]) .figure:global(.in) .stop::before {
+    transform: none;
+    transition: transform 70ms linear calc(var(--t0) + 640ms + var(--n) * 70ms);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .joinStop::before {
+    transform: none;
+    transition: transform 70ms linear calc(var(--t0) + 710ms + var(--n) * 70ms);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .rejoin::before {
+    transform: none;
+    transition: transform 100ms linear calc(var(--t0) + 780ms + var(--n) * 70ms);
+  }
+  :global([data-motion="on"]) .figure:global(.in) .rejoin::after {
+    transition-delay: calc(var(--t0) + 880ms + var(--n) * 70ms);
+  }
+}

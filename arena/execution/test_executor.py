@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import os
 import re
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import ClassVar, Literal
 from uuid import uuid4
@@ -38,6 +40,29 @@ OUTPUT_LIMIT_BYTES = 512_000
 # can preempt them: an unresponsive daemon would hang the whole run. Matches the
 # timeout already used when force-removing a container.
 DOCKER_PROBE_TIMEOUT_SECONDS = 15
+UNAVAILABLE_EXECUTION_ERRORS = frozenset(
+    {
+        "docker_image_changed_during_execution",
+        "docker_image_identity_unavailable",
+        "docker_image_not_present",
+        "docker_required_but_unavailable",
+        "docker_runtime_unavailable",
+        "empty_test_command",
+        "execution_workspace_copy_failed",
+        "local_execution_disabled",
+        "machine_test_evidence_unsupported",
+        "test_deadline_truncated",
+        "workspace_not_found",
+    }
+)
+
+
+def execution_error_is_unavailable(error: str | None) -> bool:
+    if error is None:
+        return False
+    return error in UNAVAILABLE_EXECUTION_ERRORS or error.startswith(
+        ("invalid_test_command", "test_runner_unavailable")
+    )
 
 
 def _missing_runner(commands: list[list[str]]) -> str | None:
@@ -106,11 +131,54 @@ class TestExecutionResult(BaseModel):
     skipped_test_count: int | None = None
     failed_test_count: int | None = None
     test_error_count: int | None = None
-    # Resolved image digest (docker mode only) for reproducibility.
+    # Resolved image identity (docker mode only) for reproducibility.
+    image_ref: str | None = None
+    image_id: str | None = None
     image_digest: str | None = None
+    test_evidence_scope: Literal["candidate_influenced", "runner_attested"] | None = None
+    junit_report_sha256: str | None = None
+    junit_node_ids_sha256: str | None = None
+    junit_test_count: int | None = None
+
+
+@dataclass(frozen=True)
+class DockerResourcePolicy:
+    memory: str = "2g"
+    cpus: str = "2"
+    pids: str = "256"
+    tmpfs_size: str = "256m"
+
+    @classmethod
+    def from_environment(cls) -> DockerResourcePolicy:
+        return cls(
+            memory=os.getenv("ARENA_DOCKER_MEMORY", "2g"),
+            cpus=os.getenv("ARENA_DOCKER_CPUS", "2"),
+            pids=os.getenv("ARENA_DOCKER_PIDS", "256"),
+            tmpfs_size=os.getenv("ARENA_DOCKER_TMPFS_SIZE", "256m"),
+        )
+
+
+def normalize_container_runtime(value: str | None) -> str | None:
+    normalized = (value or "").strip()
+    if not normalized or normalized == "default":
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", normalized):
+        raise ValueError("invalid Docker runtime name")
+    return normalized
 
 
 class TestExecutor:
+    __test__: ClassVar[bool] = False
+
+    def __init__(
+        self,
+        resource_policy: DockerResourcePolicy | None = None,
+        container_runtime: str | None = None,
+    ) -> None:
+        self.resource_policy = resource_policy or DockerResourcePolicy.from_environment()
+        requested_runtime = container_runtime or os.getenv("ARENA_DOCKER_RUNTIME")
+        self.container_runtime = normalize_container_runtime(requested_runtime)
+
     def execute(self, request: TestExecutionRequest) -> TestExecutionResult:
         if not request.workspace_path.is_dir():
             return self._skipped(request.case_id, "workspace_not_found")
@@ -124,6 +192,7 @@ class TestExecutor:
         # fallback: a case that declares an image must run in Docker or be
         # skipped. Trusted-local is only for image-less cases that explicitly
         # opt in via allow_local_execution.
+        image_id: str | None = None
         if request.docker_image:
             if not self._docker_available():
                 return self._skipped(request.case_id, "docker_required_but_unavailable")
@@ -132,6 +201,9 @@ class TestExecutor:
             # would run unvetted code. The image must already be present locally.
             if not self._image_present(request.docker_image):
                 return self._skipped(request.case_id, "docker_image_not_present")
+            image_id = self._image_id(request.docker_image)
+            if image_id is None:
+                return self._skipped(request.case_id, "docker_image_identity_unavailable")
             mode: Literal["docker", "local"] = "docker"
         elif request.allow_local_execution:
             mode = "local"
@@ -169,6 +241,9 @@ class TestExecutor:
                         container_name=container,
                         evidence_dir=evidence_dir,
                         report_path=str(container_report) if expects_report else None,
+                        execution_image=image_id,
+                        resource_policy=self.resource_policy,
+                        container_runtime=self.container_runtime,
                     )
                 else:
                     container = None
@@ -185,15 +260,27 @@ class TestExecutor:
                 remaining -= time.perf_counter() - command_started
                 if expects_report:
                     result = self._require_evidence(result, host_report)
+                elif result.passed:
+                    result = result.model_copy(
+                        update={"passed": False, "error": "machine_test_evidence_unsupported"}
+                    )
                 results.append(result)
-                if not result.passed:
+                if not result.passed and result.error != "machine_test_evidence_unsupported":
                     break
             combined = self._combined(request.case_id, results, mode)
         finally:
             shutil.rmtree(evidence_dir, ignore_errors=True)
         if mode == "docker":
+            if self._image_id(request.docker_image) != image_id:
+                combined = combined.model_copy(
+                    update={"passed": False, "error": "docker_image_changed_during_execution"}
+                )
             return combined.model_copy(
-                update={"image_digest": self._image_digest(request.docker_image)}
+                update={
+                    "image_ref": request.docker_image,
+                    "image_id": image_id,
+                    "image_digest": self._image_digest(image_id),
+                }
             )
         return combined
 
@@ -214,14 +301,17 @@ class TestExecutor:
             if result.passed:
                 return result.model_copy(update={"passed": False, "error": "no_test_evidence"})
             return result
-        result = result.model_copy(
-            update={
-                "executed_test_count": report.executed,
-                "skipped_test_count": report.skipped,
-                "failed_test_count": report.failures,
-                "test_error_count": report.errors,
-            }
-        )
+        evidence_fields = {
+            "test_evidence_scope": "candidate_influenced",
+            "junit_report_sha256": report.report_sha256,
+            "junit_node_ids_sha256": report.node_ids_sha256,
+            "junit_test_count": report.tests,
+            "executed_test_count": report.executed,
+            "skipped_test_count": report.skipped,
+            "failed_test_count": report.failures,
+            "test_error_count": report.errors,
+        }
+        result = result.model_copy(update=evidence_fields)
         if result.passed and not report.ran_and_passed:
             return result.model_copy(update={"passed": False, "error": "test_evidence_not_passing"})
         return result
@@ -233,6 +323,16 @@ class TestExecutor:
         last = results[-1]
         if len(results) == 1:
             return last
+        report_digests = [
+            result.junit_report_sha256
+            for result in results
+            if result.junit_report_sha256 is not None
+        ]
+        node_digests = [
+            result.junit_node_ids_sha256
+            for result in results
+            if result.junit_node_ids_sha256 is not None
+        ]
 
         def total_count(field: str) -> int | None:
             counts = [getattr(result, field) for result in results if result.pytest_report_expected]
@@ -240,7 +340,7 @@ class TestExecutor:
 
         return TestExecutionResult(
             case_id=case_id,
-            ran=True,
+            ran=any(result.ran for result in results),
             passed=all(result.passed for result in results),
             exit_code=last.exit_code,
             stdout="\n".join(filter(None, (result.stdout for result in results))),
@@ -248,7 +348,25 @@ class TestExecutor:
             duration_ms=sum(result.duration_ms for result in results),
             timed_out=any(result.timed_out for result in results),
             execution_mode=mode,
-            error=last.error,
+            error=next((result.error for result in results if result.error), None),
+            test_evidence_scope=(
+                "candidate_influenced" if len(node_digests) == len(results) else None
+            ),
+            junit_report_sha256=(
+                hashlib.sha256("|".join(report_digests).encode()).hexdigest()
+                if len(report_digests) == len(results)
+                else None
+            ),
+            junit_node_ids_sha256=(
+                hashlib.sha256("|".join(node_digests).encode()).hexdigest()
+                if len(node_digests) == len(results)
+                else None
+            ),
+            junit_test_count=(
+                sum(result.junit_test_count or 0 for result in results)
+                if all(result.junit_test_count is not None for result in results)
+                else None
+            ),
             pytest_report_expected=any(result.pytest_report_expected for result in results),
             executed_test_count=total_count("executed_test_count"),
             skipped_test_count=total_count("skipped_test_count"),
@@ -332,15 +450,24 @@ class TestExecutor:
         container_name: str,
         evidence_dir: Path | None = None,
         report_path: str | None = None,
+        execution_image: str | None = None,
+        resource_policy: DockerResourcePolicy | None = None,
+        container_runtime: str | None = None,
     ) -> list[str]:
         assert request.docker_image is not None
-        memory = os.getenv("ARENA_DOCKER_MEMORY", "2g")
-        cpus = os.getenv("ARENA_DOCKER_CPUS", "2")
-        pids = os.getenv("ARENA_DOCKER_PIDS", "256")
-        tmpfs_size = os.getenv("ARENA_DOCKER_TMPFS_SIZE", "256m")
+        policy = resource_policy or DockerResourcePolicy.from_environment()
+        memory = policy.memory
+        cpus = policy.cpus
+        pids = policy.pids
+        tmpfs_size = policy.tmpfs_size
         command = [
             "docker",
             "run",
+        ]
+        runtime = normalize_container_runtime(container_runtime)
+        if runtime is not None:
+            command += ["--runtime", runtime]
+        command += [
             "--rm",
             # Presence is checked before we get here; refuse any implicit pull.
             "--pull",
@@ -395,8 +522,19 @@ class TestExecutor:
         container_argv = pin_container_interpreter(args)
         if report_path is not None:
             container_argv = with_report_flag(container_argv, report_path)
-        command += [request.docker_image, *container_argv]
+        command += [execution_image or request.docker_image, *container_argv]
         return command
+
+    @staticmethod
+    def _image_id(image: str | None) -> str | None:
+        if not image:
+            return None
+        result = TestExecutor._probe_docker(
+            ["docker", "image", "inspect", image, "--format", "{{.Id}}"]
+        )
+        if result is None:
+            return None
+        return result.stdout.strip() or None
 
     @staticmethod
     def _image_digest(image: str | None) -> str | None:
@@ -408,7 +546,9 @@ class TestExecutor:
         if result is None:
             return None
         digest = result.stdout.strip()
-        return digest or None
+        if not re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", digest):
+            return None
+        return digest
 
     @staticmethod
     def _force_remove_container(name: str) -> None:
@@ -494,9 +634,10 @@ class TestExecutor:
                 execution_mode=mode,
                 error="test_execution_timed_out",
             )
+        runtime_unavailable = mode == "docker" and result.returncode == 125
         return TestExecutionResult(
             case_id=request.case_id,
-            ran=True,
+            ran=not runtime_unavailable,
             passed=result.returncode == 0,
             exit_code=result.returncode,
             stdout=result.stdout,
@@ -507,7 +648,13 @@ class TestExecutor:
             # its non-zero exit is Arena's doing, not a verdict from the suite.
             # Recording it keeps a truncated run distinguishable from a genuine
             # test failure instead of silently scoring it as tests_failed.
-            error="test_output_too_large" if result.output_limit_exceeded else None,
+            error=(
+                "docker_runtime_unavailable"
+                if runtime_unavailable
+                else "test_output_too_large"
+                if result.output_limit_exceeded
+                else None
+            ),
         )
 
     @staticmethod

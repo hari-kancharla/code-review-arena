@@ -180,6 +180,14 @@ def test_reviewer_payload_is_blind_by_default():
     assert payload["relevant_files"]
 
 
+def test_reviewer_payload_uses_opaque_case_id_when_requested():
+    case = load_cases(AUDIT_DIR)[0]
+    context = build_context(case, reviewer_case_id="case-opaque-001")
+    payload = serialize_reviewer_case(context)
+    assert payload["case_id"] == "case-opaque-001"
+    assert payload["case_id"] != case.id
+
+
 def test_reveal_metadata_flag_restores_descriptive_fields():
     case = load_cases(AUDIT_DIR)[0]
     context = build_context(case)
@@ -309,28 +317,99 @@ def test_evidence_requirement_does_not_break_an_honest_run(tmp_path):
     repaired = _execute(_sabotage_workspace(tmp_path / "fix", fixed=True))
     assert repaired.passed is True
     assert repaired.error is None
+    assert repaired.test_evidence_scope == "candidate_influenced"
+    assert repaired.junit_report_sha256
+    assert repaired.junit_node_ids_sha256
+    assert repaired.junit_test_count == 1
 
 
 def test_report_with_zero_collected_tests_is_not_a_pass(tmp_path):
     """An empty report is indistinguishable from a suite that never ran."""
     from arena.execution.test_evidence import TestReport, read_report
 
-    assert TestReport(tests=0, failures=0, errors=0, skipped=0).ran_and_passed is False
-    assert TestReport(tests=3, failures=0, errors=0, skipped=1).ran_and_passed is True
-    assert TestReport(tests=3, failures=1, errors=0, skipped=0).ran_and_passed is False
-    assert TestReport(tests=3, failures=0, errors=1, skipped=0).ran_and_passed is False
+    def report(tests, failures=0, errors=0, skipped=0):
+        return TestReport(
+            tests=tests,
+            failures=failures,
+            errors=errors,
+            skipped=skipped,
+            node_ids=(),
+            node_ids_sha256="0" * 64,
+            report_sha256="0" * 64,
+        )
+
+    assert report(0).ran_and_passed is False
+    assert report(3, skipped=1).ran_and_passed is False
+    assert report(3, failures=1).ran_and_passed is False
+    assert report(3, errors=1).ran_and_passed is False
     # A skipped test is not an executed test. JUnit's `tests` attribute counts
     # skips, so accepting `tests > 0` let a patch raise pytest.skip() from the
     # file under review and turn a failing suite green: exit 0, a well-formed
     # report, zero failures, seeded bug untouched.
-    assert TestReport(tests=2, failures=0, errors=0, skipped=2).ran_and_passed is False
-    assert TestReport(tests=9, failures=0, errors=0, skipped=9).ran_and_passed is False
-    assert TestReport(tests=2, failures=0, errors=0, skipped=2).executed == 0
+    assert report(2, skipped=2).ran_and_passed is False
+    assert report(9, skipped=9).ran_and_passed is False
+    assert report(2, skipped=2).executed == 0
     # A missing or malformed report is no evidence at all.
     assert read_report(tmp_path / "absent.xml") is None
     junk = tmp_path / "junk.xml"
     junk.write_text("not xml", encoding="utf-8")
     assert read_report(junk) is None
+
+
+def test_junit_counts_are_derived_from_bounded_unique_testcases(tmp_path):
+    from arena.execution.test_evidence import read_report
+
+    report = tmp_path / "report.xml"
+    report.write_text(
+        '<testsuite tests="999" failures="0" errors="0" skipped="0">'
+        '<testcase classname="tests.test_a" name="test_one" />'
+        '<testcase classname="tests.test_b" name="test_two"><failure>failed</failure></testcase>'
+        "</testsuite>",
+        encoding="utf-8",
+    )
+    parsed = read_report(report)
+    assert parsed is not None
+    assert parsed.tests == 2
+    assert parsed.failures == 1
+    assert parsed.node_ids == ("tests.test_a::test_one", "tests.test_b::test_two")
+    assert parsed.node_ids_sha256
+    assert parsed.report_sha256
+
+    duplicate = tmp_path / "duplicate.xml"
+    duplicate.write_text(
+        '<testsuite><testcase classname="tests.test_a" name="test_one" />'
+        '<testcase classname="tests.test_a" name="test_one" /></testsuite>',
+        encoding="utf-8",
+    )
+    assert read_report(duplicate) is None
+
+    doctype = tmp_path / "doctype.xml"
+    doctype.write_text(
+        '<!DOCTYPE testcase [<!ENTITY x "expanded">]>'
+        '<testsuite><testcase classname="tests.test_a" name="test_one" /></testsuite>',
+        encoding="utf-8",
+    )
+    assert read_report(doctype) is None
+
+    utf16_doctype = tmp_path / "utf16.xml"
+    utf16_doctype.write_text(
+        '<!DOCTYPE testcase [<!ENTITY x "expanded">]>'
+        '<testsuite><testcase classname="tests.test_a" name="test_one" /></testsuite>',
+        encoding="utf-16",
+    )
+    assert read_report(utf16_doctype) is None
+
+    target = tmp_path / "target.xml"
+    target.write_text(report.read_text(encoding="utf-8"), encoding="utf-8")
+    symlink = tmp_path / "symlink.xml"
+    symlink.symlink_to(target)
+    assert read_report(symlink) is None
+
+    fifo = tmp_path / "fifo.xml"
+    import os
+
+    os.mkfifo(fifo)
+    assert read_report(fifo) is None
 
 
 def test_reviewer_process_is_contained_and_labelled(tmp_path):
@@ -380,25 +459,47 @@ def test_oracle_reachable_reviewers_are_never_default_comparable():
     prevented without a real isolation boundary, so the honest response is to
     record it and refuse to rank such a run against reviewers kept blind.
     """
-    from arena.reports.leaderboard import eligibility_from_fields
+    from arena.reports.leaderboard import eligibility_from_fields, eligibility_reasons
     from arena.reviewers.controls import ControlReviewer
     from arena.reviewers.custom_command import CustomCommandReviewer
     from arena.reviewers.reference_patch import ReferencePatchReviewer
+    from arena.reviewers.shallow_patch import ShallowPatchReviewer
 
     assert CustomCommandReviewer("true").oracle_reachable is True
-    assert ReferencePatchReviewer().oracle_reachable is True  # reads the answer by design
+    assert ReferencePatchReviewer().oracle_reachable is True
+    assert ShallowPatchReviewer().oracle_reachable is True
     assert ControlReviewer("perfect").oracle_reachable is False
 
     otherwise_perfect = dict(
         schema_version=2,
         run_status="complete",
+        evaluation_scope="full-pack",
         execution_backend="docker",
         coverage_rate=1.0,
         pack_digest_externally_verified=True,
+        pack_checksum="a" * 64,
+        pack_release_statement_sha256="d" * 64,
+        pack_release_key_id="publisher/test-1",
+        snapshot_manifest_digest="b" * 64,
+        snapshot_integrity_verified=True,
+        execution_identity_verified=True,
+        reviewer_config_sha256="c" * 64,
+        reviewer_containerized=False,
+        metadata_assisted=False,
+        test_assisted=False,
         non_exact_output_used=False,
     )
     assert eligibility_from_fields(**otherwise_perfect, reviewer_oracle_reachable=False) is True
     assert eligibility_from_fields(**otherwise_perfect, reviewer_oracle_reachable=True) is False
+    assert eligibility_reasons(**otherwise_perfect, reviewer_oracle_reachable=True) == [
+        "reviewer_oracle_reachable_or_unknown"
+    ]
+    assert (
+        eligibility_reasons(
+            **otherwise_perfect, reviewer_oracle_reachable=True, include_unverified=True
+        )
+        == []
+    )
     # Unknown (a run written before the field existed) is treated as unsafe.
     assert eligibility_from_fields(**otherwise_perfect, reviewer_oracle_reachable=None) is False
     # Still inspectable on request.
@@ -408,6 +509,42 @@ def test_oracle_reachable_reviewers_are_never_default_comparable():
         )
         is True
     )
+
+
+def test_undeclared_reviewer_boundaries_remain_unknown_end_to_end(tmp_path):
+    from arena.benchmark.benchmark_runner import run_benchmark
+    from arena.core.models import CaseContext, ReviewerResponse
+    from arena.reviewers.base import BaseReviewer
+    from arena.reviewers.controls import ControlReviewer
+
+    class UndeclaredReviewer(BaseReviewer):
+        name = "undeclared"
+        model = "boundary-test"
+
+        def __init__(self) -> None:
+            self.inner = ControlReviewer("perfect")
+
+        def review(self, context: CaseContext) -> ReviewerResponse:
+            return self.inner.review(context)
+
+    run = run_benchmark(
+        AUDIT_DIR,
+        UndeclaredReviewer(),
+        output_dir=tmp_path / "runs",
+        persist=False,
+    )
+
+    assert run.metadata.reviewer_oracle_reachable is None
+    assert run.metadata.metadata_assisted is None
+    assert run.metadata.test_assisted is None
+    assert run.metadata.reviewer_config_sha256 is not None
+    assert len(run.metadata.reviewer_config_sha256) == 64
+    from arena.reports.leaderboard import trust_decision_from_run
+
+    reasons = trust_decision_from_run(run)["reasons"]
+    assert "reviewer_oracle_reachable_or_unknown" in reasons
+    assert "reviewer_metadata_revealed_or_unknown" in reasons
+    assert "reviewer_test_output_revealed_or_unknown" in reasons
 
 
 def test_skipping_the_bug_tests_does_not_buy_a_pass(tmp_path):
@@ -445,6 +582,9 @@ def test_an_interpreter_flag_does_not_disable_the_evidence_gate(tmp_path):
     assert is_pytest_command(["/x/.venv/bin/python3.12", "-m", "pytest"]) is True
     assert is_pytest_command(["py.test", "-q"]) is True
     assert is_pytest_command(["python", "-m", "unittest"]) is False
+    assert is_pytest_command(["python", "runner.py", "-m", "pytest"]) is False
+    assert is_pytest_command(["python", "-c", "print('pass')", "-m", "pytest"]) is False
+    assert is_pytest_command(["python", "--", "-m", "pytest"]) is False
     assert is_pytest_command(["make", "test"]) is False
 
     # And the gate really does still fire for such a command.

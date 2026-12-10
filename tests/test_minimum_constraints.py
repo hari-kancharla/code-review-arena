@@ -19,7 +19,7 @@ CONSTRAINTS = Path("constraints/minimum.pip")
 # Floors that the constraints file is required to pin exactly. Transitive pins
 # (starlette, pydantic-core, httpcore, anyio) exist only to keep the resolution
 # coherent and are deliberately not derived from pyproject.
-FLOOR_PACKAGES = {"fastapi", "pydantic", "httpx"}
+FLOOR_PACKAGES = {"cryptography", "fastapi", "pydantic", "httpx"}
 
 
 def _version_tuple(text: str) -> tuple[int, ...]:

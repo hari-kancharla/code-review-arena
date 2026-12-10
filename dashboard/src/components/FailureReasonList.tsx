@@ -41,7 +41,7 @@ export function shortFailureLabel(reason: string): string {
 
 export function FailureReasonList({ reasons }: { reasons: string[] }) {
   if (!reasons.length)
-    return <p className="pass-text">No validation failures.</p>;
+    return <p className="pass-text">No failure reasons recorded.</p>;
   return (
     <ul className="reason-list">
       {reasons.map((reason) => (

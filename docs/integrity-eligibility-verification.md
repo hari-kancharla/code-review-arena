@@ -1,5 +1,62 @@
 # Integrity eligibility correction: verification
 
+## Integration into main: 2026-10-18
+
+The fix is now on local `main` at `a95c890`. The owner's pre-existing changes
+remain uncommitted. Nothing was pushed or deployed.
+
+Before integration, all 140 pre-existing modified/untracked files were copied
+and hash-verified, with their modes recorded. The recovery directory is
+`.tmp/integrity-integration/20261018T190246Z/`; it contains `original/`,
+`manifest.json`, the original working/staged patches, status inventory, and a
+verified Git history bundle. All 133 nonoverlapping files remain byte/mode
+identical. Seven overlapping files were merged with the correction. Independent
+review confirmed preservation of image identities, JUnit report/node digests,
+immutable snapshots, per-run submission identities and execution restrictions.
+
+Two files needed manual conflict resolution: `arena/execution/test_executor.py`
+and `arena/integrity/runner.py`. Duplicate identical repair fields introduced by
+the textual model merge were removed. The integration keeps the owner's stricter
+machine-proof requirement: unsupported commands still invalidate a mixed command
+sequence. Earlier execution errors are retained instead of being overwritten by
+a later command. New real-execution regression tests verify that JUnit identity
+and the new scoring counts coexist for both passing and failing quiet pytest.
+The quiet valid-sequence test uses supported pytest commands, and a separate
+regression checks that unsupported setup commands still cannot earn credit.
+
+Verification ran against the actual main checkout with all existing changes:
+
+| Check | Actual result |
+| --- | --- |
+| `PATH=/private/tmp/cra-s2-tools:$PATH PYTHONPATH=$PWD PYTEST_ADDOPTS=-ra make check` | Passed: 1190 passed, 8 skipped, 1 warning in 217.28s; remaining gate commands exited 0 |
+| Ruff lint and formatting | Passed; 221 files formatted |
+| `mypy arena` | Passed; 146 source files |
+| Combined focused tests, including attestations and patch execution | 137 passed, 1 warning in 33.69s |
+| Independent integration verification | 99 passed, 3 Docker tests skipped in 28.18s; no remaining actionable findings |
+| Dashboard `npm run lint` | Passed |
+| Dashboard `npm run build` | Passed using normal Turbopack build and existing dependencies |
+| Four shipped controls on all eight integrity pairs | All 32 attempted pairs eligible; expected scores retained |
+| Preservation and source snapshot checks | Passed: all 684 captured files unchanged throughout runtime verification |
+
+The full suite skipped four opt-in Docker runs, one user-site precondition, one
+real Windows check, and two filesystem case/normalization preconditions. The
+warning was the installed Starlette TestClient/httpx deprecation. Real Docker and
+Windows execution remain unverified. Full certification admission and unrelated
+audit findings remain separate scope.
+
+Main control results: reference pairwise/repair rates 1.0; blanket-reject and
+no-change pairwise rates 0.0; product-only-overfit pairwise/repair rates 0.0.
+These are actual local authored controls, not external-model measurements.
+
+Exact logs are in the recovery directory: `main-make-check.log`,
+`main-dashboard-lint.log`, `main-dashboard-build.log`, `main-controls.log`,
+`combined-focused-final.log`, and `combined-mypy.log`. Raw control JSON is under
+`control-records/`. The application and test files remain the verified bytes;
+only this verification record was updated after the checks. Existing changes,
+merge compatibility adjustments and added integration regressions remain unstaged.
+
+## Original isolated verification before integration
+
 Checked locally on 2026-10-18. Scope is finding S2 in the supplied Stage 1 audit,
 verified against existing code, with the Review Trials redesign excluded.
 

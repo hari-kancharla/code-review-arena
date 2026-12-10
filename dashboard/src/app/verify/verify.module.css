@@ -1,0 +1,280 @@
+/* Verify: the checklist, the controls, then how to reproduce them. One line per
+ * check: its mark, its name, what it records, the command and when it was checked.
+ * Scoped under .page so the rules outrank the shell's element styles. */
+
+.page {
+  min-width: 0;
+}
+.page .generated {
+  color: var(--fg-muted);
+  font: 400 0.8125rem/1.4 var(--font-mono);
+}
+
+/* ---- Totals ------------------------------------------------------------------ */
+
+.page .totals {
+  align-items: baseline;
+  column-gap: var(--gutter);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: 10px;
+}
+.page .statement {
+  color: var(--fg);
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  margin: 0;
+}
+.page .totals ul {
+  margin: 0;
+}
+/* How to fill the lines that are not recorded. */
+.page .record {
+  align-items: baseline;
+  column-gap: 20px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin-top: 14px;
+  row-gap: 6px;
+}
+/* The copy button follows the command instead of sitting at the far edge. */
+.page .record > span {
+  grid-template-columns: minmax(0, auto) auto;
+  justify-content: start;
+}
+
+/* ---- Checklist --------------------------------------------------------------- */
+
+.page .group {
+  margin-top: 36px;
+}
+.page .groupHead {
+  align-items: baseline;
+  border-bottom: 1px solid var(--fg);
+  color: var(--fg);
+  column-gap: 16px;
+  display: flex;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  justify-content: space-between;
+  letter-spacing: -0.01em !important;
+  line-height: 1.3;
+  margin: 0;
+  padding: 0 0 10px;
+}
+.page .groupCount {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.3 var(--font-mono);
+  letter-spacing: 0;
+}
+.page .checks,
+.page .list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.page .list {
+  border-top: 1px solid var(--fg);
+}
+.page .check {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: 20px;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 2.5fr) minmax(0, 3.3fr) minmax(0, 4.6fr) 204px;
+  padding: 11px 0;
+}
+/* The mark sits on the text baseline like a glyph. */
+.page .check > i {
+  transform: translateY(1px);
+}
+.page .checkName {
+  color: var(--fg);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.page .checkWhat {
+  color: var(--fg-body);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.page .checkCommand {
+  min-width: 0;
+}
+.page .checkWhen {
+  color: var(--fg-muted);
+  column-gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.75rem/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  justify-content: flex-end;
+  text-align: right;
+}
+.page .checkWhen[data-status="passing"] > span,
+.page .checkWhen[data-status="failing"] > span {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+/* ---- Controls ---------------------------------------------------------------- */
+
+.page .code {
+  background: none;
+  border: 0;
+  color: var(--fg);
+  font: 400 0.8125rem/1 var(--font-mono);
+  padding: 0;
+}
+.page .control {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 2.6fr) minmax(0, 3.2fr) minmax(0, 3.2fr) minmax(0, 3.6fr);
+  min-height: 44px;
+  padding: 11px 0;
+}
+.page .controlName {
+  color: var(--fg);
+  font: 500 0.875rem/1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.page .controlMeaning {
+  color: var(--fg-body);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.page .controlResult {
+  align-items: center;
+  color: var(--fg-body);
+  column-gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.75rem/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  row-gap: 4px;
+}
+.page .controlResult b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.page .units {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+.page .units > i {
+  height: 12px;
+  vertical-align: 0;
+  width: 8px;
+}
+.page .controlMetrics,
+.page .controlMissing {
+  color: var(--fg-muted);
+  font: 400 0.75rem/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.page .controlMetrics {
+  text-align: right;
+}
+.page .controlMissing {
+  grid-column: 3 / -1;
+}
+.page .none {
+  border-top: 1px solid var(--fg);
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin: 0;
+  padding-top: 12px;
+}
+
+/* ---- Reproduce and troubleshooting ------------------------------------------- */
+
+.page .pair {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+}
+.page .pairTitle {
+  margin-bottom: 18px;
+}
+.page .go {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  margin: 14px 0 0;
+}
+
+/* ---- Narrower screens -------------------------------------------------------- */
+
+@media (max-width: 1179px) {
+  /* The command drops under what the check records. */
+  .page .check {
+    grid-template-columns: 12px minmax(0, 2fr) minmax(0, 3fr) 204px;
+    row-gap: 6px;
+  }
+  .page .checkCommand {
+    grid-column: 3 / -1;
+    grid-row: 2;
+  }
+  .page .checkWhen {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .page .control {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .page .controlMetrics {
+    text-align: left;
+  }
+  .page .controlMissing {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 767px) {
+  .page .statement {
+    font-size: 1.125rem;
+  }
+  .page .record {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* One column: the mark, then name, status, what it records and the command. */
+  .page .check {
+    column-gap: 12px;
+    grid-template-columns: 12px minmax(0, 1fr);
+    padding: 14px 0;
+    row-gap: 4px;
+  }
+  .page .check > :not(i) {
+    grid-column: 2;
+    grid-row: auto;
+  }
+  .page .checkWhen {
+    justify-content: flex-start;
+    order: 1;
+    text-align: left;
+  }
+  .page .checkWhat {
+    order: 2;
+  }
+  .page .checkCommand {
+    margin-top: 2px;
+    order: 3;
+  }
+  .page .control {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 0;
+  }
+  .page .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

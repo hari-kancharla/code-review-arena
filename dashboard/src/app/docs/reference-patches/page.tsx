@@ -2,12 +2,14 @@ import { CodeBlock } from "../../../components/CodeBlock";
 import { DocsLayout } from "../../../components/DocsLayout";
 import { PageHeader } from "../../../components/PageHeader";
 
+
+export const metadata = { title: "Reference patches" };
+
 export default function ReferencePatchesPage() {
   return (
     <>
-      <PageHeader eyebrow="Docs" title="Reference Patches" description="Canonical known-good fixes used to validate the audit harness." />
+      <PageHeader eyebrow="Docs" title="Reference patches" description="Canonical known-good fixes used to validate the audit harness." />
       <DocsLayout>
-        <h1>Reference patches</h1>
         <p>
           Every <code>audit_v1</code> case includes a <code>reference.patch</code> file.
           These static unified diffs are canonical known-good fixes: they should apply

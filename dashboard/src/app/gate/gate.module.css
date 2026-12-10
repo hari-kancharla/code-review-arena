@@ -1,0 +1,248 @@
+/* The repair gate: one form read top to bottom as four numbered steps, each a ruled
+ * row with its name on the left and its controls on the right. The equivalent
+ * command stays beside the form on wide screens and follows it on narrow ones.
+ * Scoped under .page so the rules outrank the shell's element styles. */
+
+.page {
+  min-width: 0;
+}
+.page .intro {
+  color: var(--fg-body);
+  font-size: 1rem;
+  line-height: 1.55;
+  margin: 0 0 clamp(24px, 3vw, 36px);
+  max-width: 72ch;
+}
+.page .layout {
+  align-items: start;
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  row-gap: 32px;
+}
+.page .main {
+  min-width: 0;
+}
+.page .aside {
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+  position: sticky;
+  top: calc(var(--nav-top) + var(--nav-h) + 24px);
+}
+
+/* What the result can say, under the command. */
+.page .outcomesHead {
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  letter-spacing: 0.01em;
+  margin: 0 0 10px;
+}
+.page .outcomes ul {
+  border-top: 1px solid var(--fg);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.page .outcomes li {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line-soft);
+  column-gap: 10px;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  padding: 11px 0 12px;
+  row-gap: 3px;
+}
+.page .outcomes li > i {
+  transform: translateY(1px);
+}
+.page .outcomeName {
+  color: var(--fg);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.page .outcomeText {
+  color: var(--fg-muted);
+  font-size: 0.8125rem;
+  grid-column: 2;
+  line-height: 1.5;
+}
+
+/* ---- Steps ------------------------------------------------------------------- */
+
+.page .steps {
+  border-top: 1px solid var(--fg);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.page .step {
+  align-items: start;
+  border-bottom: 1px solid var(--line);
+  column-gap: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+  padding: 24px 0 28px;
+  row-gap: 16px;
+}
+.page .stepHead {
+  align-items: baseline;
+  column-gap: 14px;
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+}
+.page .stepIndex {
+  color: var(--fg-muted);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  letter-spacing: 0.01em;
+}
+.page .stepTitle {
+  font-size: 1.1875rem;
+  font-weight: 500;
+  line-height: 1.25;
+  margin: 0;
+}
+.page .controls {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.page .pair {
+  align-items: start;
+  column-gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+  row-gap: 20px;
+}
+
+/* What the chosen case is. */
+.page .case {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.page .caseTitle {
+  color: var(--fg);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  margin: 0;
+}
+.page .caseSummary {
+  color: var(--fg-body);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin: 0;
+}
+.page .caseFacts {
+  color: var(--fg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font: 400 0.75rem/1.5 var(--font-mono);
+  gap: 2px 18px;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+/* ---- Result ------------------------------------------------------------------ */
+
+.page .outcome {
+  align-items: baseline;
+  color: var(--fg);
+  column-gap: 14px;
+  display: grid;
+  font-size: var(--text-h3);
+  font-weight: 500;
+  grid-template-columns: auto minmax(0, 1fr);
+  letter-spacing: var(--track-tight);
+  line-height: 1.15;
+  margin: 0;
+}
+.page .outcome > i {
+  height: 16px;
+  width: 16px;
+}
+.page .evidence,
+.page .reasonList {
+  border-top: 1px solid var(--fg);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.page .evidence li {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg);
+  column-gap: 10px;
+  display: grid;
+  font-size: 0.875rem;
+  grid-template-columns: 12px auto minmax(0, 1fr);
+  line-height: 1.45;
+  padding: 9px 0;
+}
+.page .evidence li > i {
+  transform: translateY(1px);
+}
+.page .value {
+  color: var(--fg-muted);
+  font: 400 0.8125rem/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.page .reasons {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.page .reasonsHead {
+  color: var(--fg);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  margin: 0;
+}
+.page .reasonList li {
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg-body);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  padding: 9px 0;
+}
+
+/* ---- Narrower screens -------------------------------------------------------- */
+
+@media (max-width: 1099px) {
+  .page .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page .aside {
+    position: static;
+  }
+}
+@media (max-width: 767px) {
+  .page .step {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px 0 24px;
+  }
+  /* The result has no number, so its name starts at the edge like its text. */
+  .page .step[data-result] .stepHead {
+    display: block;
+  }
+  .page .step[data-result] .stepIndex {
+    display: none;
+  }
+  .page .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page .evidence li {
+    grid-template-columns: 12px minmax(0, 1fr);
+  }
+  .page .value {
+    grid-column: 2;
+    text-align: left;
+  }
+}

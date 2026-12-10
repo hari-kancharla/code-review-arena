@@ -53,7 +53,7 @@ def test_static_analysis_does_not_run_without_local_execution(tmp_path):
         allow_local_execution=False,
     )
     assert not marker.exists()  # gated off: the command never ran
-    run_benchmark(
+    run = run_benchmark(
         pack,
         create_reviewer("reference-patch"),
         output_dir=tmp_path / "on",
@@ -62,6 +62,12 @@ def test_static_analysis_does_not_run_without_local_execution(tmp_path):
         allow_local_execution=True,
     )
     assert marker.exists()  # opted in: now it runs (proving the gate controls it)
+    assert run.metadata.pre_review_static_analysis_backend == "trusted-local"
+    assert run.metadata.pre_review_evidence_revealed is False
+    assert run.metadata.test_assisted is False
+    assert any(
+        case.pre_review_static_analysis_backend == "trusted-local" for case in run.case_results
+    )
 
 
 def test_run_command_fails_closed_on_windows(monkeypatch):
@@ -165,7 +171,8 @@ def test_sandboxed_pytest_is_importable(tmp_path):
         )
     )
     assert result.ran is True
-    assert result.passed is True
+    assert result.passed is False
+    assert result.error == "machine_test_evidence_unsupported"
     assert "pytest" in result.stdout
 
 

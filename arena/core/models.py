@@ -11,6 +11,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StringConstraints,
     computed_field,
     field_validator,
@@ -456,6 +457,7 @@ class ReviewerCaseMetadata(BaseModel):
 
 class CaseContext(BaseModel):
     case: ReviewerCaseMetadata
+    reviewer_case_id: str | None = None
     diff: str
     relevant_files: dict[str, str]
     context_truncated: bool = False
@@ -756,6 +758,10 @@ class CaseResult(BaseModel):
     tests_passed: bool | None = None
     test_stdout_tail: str = ""
     test_stderr_tail: str = ""
+    test_evidence_scope: Literal["candidate_influenced", "runner_attested"] | None = None
+    junit_report_sha256: str | None = None
+    junit_node_ids_sha256: str | None = None
+    junit_test_count: int | None = None
     validators_run: list[str] = Field(default_factory=list)
     validators_passed: bool | None = None
     validator_results: list[dict[str, Any]] = Field(default_factory=list)
@@ -768,11 +774,22 @@ class CaseResult(BaseModel):
     repair_confidence: RepairConfidence | None = None
     # How this case actually executed (docker / trusted-local / none).
     execution_backend: ExecutionBackend = "none"
+    static_analysis_backend: ExecutionBackend = "none"
+    pre_review_execution_attempted: bool = False
+    pre_review_execution_backend: ExecutionBackend = "none"
+    pre_review_static_analysis_backend: ExecutionBackend = "none"
+    pre_review_execution_image_ref: str | None = None
+    pre_review_execution_image_id: str | None = None
+    pre_review_execution_image_digest: str | None = None
+    execution_image_ref: str | None = None
+    execution_image_id: str | None = None
+    execution_image_digest: str | None = None
     # True when execution was attempted for this case but the backend was
     # unavailable (e.g. Docker required but not running, or local execution
     # disabled): the repair could not be judged, so the verdict is not the
     # reviewer's fault. Used to flag runs whose scores are not a fair measurement.
     execution_unavailable: bool = False
+    execution_error: str | None = None
 
 
 class CohortResult(BaseModel):
@@ -817,6 +834,12 @@ class ExposureMetrics(BaseModel):
     exposure_analysis_key: str = ""
 
 
+class ExecutionImageIdentity(BaseModel):
+    image_ref: str
+    image_id: str
+    image_digest: str | None = None
+
+
 class RunMetadata(BaseModel):
     prompt_version: str
     benchmark_version: str
@@ -826,9 +849,23 @@ class RunMetadata(BaseModel):
     # recorded git_commit does not fully describe the code that ran; None when
     # the state could not be determined (no git).
     git_dirty: bool | None = None
+    harness_source_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    docker_memory: str = "2g"
+    docker_cpus: str = "2"
+    docker_pids: str = "256"
+    docker_tmpfs_size: str = "256m"
+    docker_runtime: str | None = Field(
+        default=None,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+    )
     # True when the reviewer was given pre-patch test/static-analysis output
     # (an openly test-assisted run, not a blind code review).
-    test_assisted: bool = False
+    test_assisted: StrictBool | None = None
+    metadata_assisted: StrictBool | None = None
+    pre_review_execution_backend: ExecutionBackend = "none"
+    pre_review_static_analysis_backend: ExecutionBackend = "none"
+    pre_review_evidence_revealed: bool = False
     # True when the reviewer could reach the pack's answer key while reviewing --
     # a custom-command wrapper runs as a host process and can simply read
     # reference.patch, the hidden tests and case.yaml, and reference-patch does so
@@ -836,12 +873,15 @@ class RunMetadata(BaseModel):
     # wrapper that reads the oracle and echoes it scores a perfect 1.000 on every
     # metric. Default leaderboard eligibility therefore requires this to be False.
     # None on runs written before the field existed (unknown, treated as unsafe).
-    reviewer_oracle_reachable: bool | None = None
+    reviewer_oracle_reachable: StrictBool | None = None
     # Digest the reviewer's container image resolved to at review time
     # (docker-command only; None otherwise and on legacy runs). Pins exactly
     # which image executed so per-run vetting is auditable; see
     # arena/reviewers/docker_command.py.
     reviewer_image_digest: str | None = None
+    reviewer_image_id: str | None = None
+    reviewer_config_sha256: str | None = None
+    reviewer_containerized: StrictBool = False
     # An operator-declared, UNVERIFIABLE claim about the evaluated model. The
     # harness never infers a cutoff from a model id and never asserts one itself;
     # it records the claim with its basis and citation so a reader can judge it.
@@ -858,16 +898,29 @@ class RunMetadata(BaseModel):
     # leaderboard eligibility, because gating on a self-declared field rewards
     # declaring whatever is convenient.
     reviewer_retrieval: Literal["none", "enabled", "unknown"] = "unknown"
+    pack_id: str | None = Field(default=None, min_length=1, max_length=120)
+    selected_case_id: str | None = Field(default=None, min_length=1, max_length=256)
+    evaluation_scope: Literal["full-pack", "single-case"] | None = None
     pack_checksum: str | None = None
     # True/False when the pack ships a pack.sha256 to compare against; None otherwise.
     # This is SELF-consistency only: pack.sha256 lives inside the pack, so an edited
     # pack with a regenerated hash still verifies True. It is not a trust anchor.
-    pack_checksum_verified: bool | None = None
+    pack_checksum_verified: StrictBool | None = None
     # True only when the run was checked against a digest supplied out of band
     # (--expected-pack-sha256) and matched. This is the external trust anchor that
     # default leaderboard eligibility requires; a regenerated internal pack.sha256
     # cannot set it.
-    pack_digest_externally_verified: bool = False
+    pack_digest_externally_verified: StrictBool = False
+    pack_release_statement_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    pack_release_key_id: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9._/-]{1,128}$",
+        max_length=limits.IDENTIFIER_LEN,
+    )
+    pack_release_envelope: dict[str, Any] | None = None
+    pack_release_envelope_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    pack_release_proof_required: bool = False
+    pack_release_proof_verified: bool = False
     # Immutable-snapshot evidence (Phase 1C). The run executed from a sealed
     # snapshot of the source pack; pack_checksum above is the snapshot content
     # checksum. These describe the snapshot, never its temporary path, and are None
@@ -876,18 +929,30 @@ class RunMetadata(BaseModel):
     snapshot_file_count: int | None = None
     snapshot_total_bytes: int | None = None
     snapshot_manifest_version: int | None = None
-    snapshot_integrity_verified: bool | None = None
+    snapshot_integrity_verified: StrictBool | None = None
     # Full-seal digest over the complete snapshot manifest (every file AND directory,
     # including the root pack.sha256, with modes) -- distinct from pack_checksum, which
     # is the public content checksum. None on old runs.
     snapshot_manifest_digest: str | None = None
+    execution_images: list[ExecutionImageIdentity] = Field(default_factory=list)
+    execution_identity_verified: StrictBool = False
     # Per-status case counts (exact/tolerant/repaired/invalid). Empty on old runs.
     reviewer_parse_status_counts: dict[str, int] = Field(default_factory=dict)
     # Fail-closed comparability signal: False when every case is exact or invalid
     # (Arena did not reinterpret any output), True when any case was tolerant or
     # repaired, None for old runs where exactness is unknown. None and True are not
     # default-comparable; invalid alone does NOT make a run non-comparable.
-    non_exact_output_used: bool | None = None
+    non_exact_output_used: StrictBool | None = None
+
+    @model_validator(mode="after")
+    def _evaluation_scope_matches_case_selection(self) -> RunMetadata:
+        if self.evaluation_scope is None:
+            return self
+        if self.evaluation_scope == "single-case" and self.selected_case_id is None:
+            raise ValueError("single-case evaluation requires selected_case_id")
+        if self.evaluation_scope == "full-pack" and self.selected_case_id is not None:
+            raise ValueError("selected_case_id requires single-case evaluation scope")
+        return self
 
     @model_validator(mode="after")
     def _cutoff_claim_requires_attribution(self) -> RunMetadata:
@@ -903,11 +968,21 @@ class RunMetadata(BaseModel):
         )
         if any(v is not None for v in declared) and not all(v is not None for v in declared):
             raise ValueError("a knowledge-cutoff claim must carry both its basis and its source")
+        if bool(self.pack_release_statement_sha256) != bool(self.pack_release_key_id):
+            raise ValueError("pack release statement and key id must be provided together")
+        if bool(self.pack_release_envelope) != bool(self.pack_release_envelope_sha256):
+            raise ValueError("pack release envelope and digest must be provided together")
+        if self.pack_release_envelope is not None:
+            self.pack_release_proof_required = True
+        if self.pack_release_envelope is not None and not self.pack_release_statement_sha256:
+            raise ValueError("pack release envelope requires statement metadata")
+        if self.pack_release_statement_sha256 and self.pack_digest_externally_verified is not True:
+            raise ValueError("a signed pack release requires an externally verified pack digest")
         return self
 
 
 class RunResult(BaseModel):
-    run_id: str
+    run_id: SafeCaseId
     benchmark_set: str
     reviewer: str
     model: str | None
@@ -924,6 +999,7 @@ class RunResult(BaseModel):
     schema_version: int = 1
     run_status: RunStatus = "complete"
     execution_backend: ExecutionBackend = "none"
+    static_analysis_backend: ExecutionBackend = "none"
     eligible_case_count: int = 0
     completed_case_count: int = 0
     failed_case_count: int = 0
@@ -932,6 +1008,8 @@ class RunResult(BaseModel):
     mode: Literal["review", "patch", "full"] = "review"
     beta: float = 1.0
     deterministic_metrics: DeterministicMetrics | None = None
+    measurement_protocol: dict[str, Any] | None = None
+    measurement_protocol_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     # A SIBLING of deterministic_metrics, never a field inside it:
     # DeterministicMetrics carries a mode="before" legacy-name compatibility path
     # that must not be disturbed by a new nested object.
@@ -946,6 +1024,19 @@ class RunResult(BaseModel):
     @property
     def case_count(self) -> int:
         return len(self.case_results)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _require_exact_trust_number_types(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        schema_version = value.get("schema_version")
+        coverage_rate = value.get("coverage_rate")
+        if schema_version is not None and type(schema_version) is not int:
+            raise ValueError("schema_version must be an integer")
+        if coverage_rate is not None and type(coverage_rate) not in {int, float}:
+            raise ValueError("coverage_rate must be numeric")
+        return value
 
     @model_validator(mode="after")
     def _check_parse_evidence_consistency(self) -> RunResult:

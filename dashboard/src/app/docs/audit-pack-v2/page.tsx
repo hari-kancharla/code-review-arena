@@ -1,16 +1,18 @@
 import { DocsLayout } from "../../../components/DocsLayout";
 import { PageHeader } from "../../../components/PageHeader";
 
+
+export const metadata = { title: "Audit pack v2" };
+
 export default function AuditPackV2Page() {
   return (
     <>
       <PageHeader
         eyebrow="Docs"
-        title="Audit Pack v2"
+        title="Audit pack v2"
         description="A second batch of certified, leak-free cases targeting high-impact logic defects."
       />
       <DocsLayout>
-        <h1>Audit Pack v2</h1>
         <p>
           Audit Pack v2 is a 10-case pack that targets small but high-impact logic defects: the
           kind that pass a casual read yet change behavior in production. Every case is authored

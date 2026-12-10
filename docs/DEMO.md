@@ -37,8 +37,10 @@ arena run benchmark_sets/audit_v1 --reviewer control:malformed_patch --mode full
 Rank them, and emit JSON for scripting. These runs used local execution, so they
 are trusted-local (unverified); `--include-unverified` shows them on the leaderboard.
 Docker alone does not make a run appear without that flag -- default eligibility also
-requires full coverage, exact reviewer output, a reviewer that could not reach the answer
-key, and a pack digest supplied with `--expected-pack-sha256`:
+requires full coverage, exact reviewer output, pinned execution/reviewer image identities,
+a reviewer configuration digest, a reviewer that could not reach the answer key, and a
+pack digest supplied with `--expected-pack-sha256`. Eligible local evidence remains
+self-reported rather than independently official-verified:
 
 ```bash
 arena leaderboard runs/ --metric validated_case_rate --beta 1.0 --include-unverified
@@ -71,12 +73,14 @@ python scripts/generate_verification_snapshot.py \
 In one terminal:
 
 ```bash
+export ARENA_API_TOKEN="local-development-token"
 arena serve
 ```
 
 In a second terminal:
 
 ```bash
+export ARENA_API_WRITE_TOKEN="local-development-token"
 cd dashboard
 npm install
 npm run dev
@@ -86,7 +90,9 @@ Open <http://localhost:3000/leaderboard>. The leaderboard ranks the runs you jus
 generated; `/cases` browses every shipped pack, `/runs/<id>` shows a full trace, and
 `/reports/audit-v1` renders the report snapshot. If the API is not running, the home
 and leaderboard pages fall back to the committed report snapshot, while `/cases` and
-`/runs` explain that they need `arena serve`.
+`/runs` explain that they need `arena serve`. Run-list responses are paginated, and
+storage health/reconciliation reports disclose when a configured safety budget prevented
+a complete scan.
 
 ## Docker alternative
 
