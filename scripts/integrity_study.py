@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import subprocess
@@ -408,6 +407,8 @@ def main() -> None:
     study = Study(args)
     study.guard(args.action == "score")
     private_dir(study.out)
+    import fcntl  # POSIX only; imported here so the module still loads on Windows
+
     with (study.out / "study.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:

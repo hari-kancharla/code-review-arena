@@ -39,11 +39,22 @@ The gap is the point. On `audit_v1` a keyword-stuffing control finds all ten bug
 reference patches repair all ten. Every `arena run` leads with a one-line verdict:
 `REPAIR FAILED`, `REPAIR PASSED`, or `NOT MEASURED`.
 
+## Benchmark packs
+
+Shipped with the harness (29 cases across three packs, plus eight integrity pairs):
+
+| Pack | Cases | Purpose |
+|---|---:|---|
+| `benchmark_sets/v1` | 9 | older calibration pack |
+| `benchmark_sets/audit_v1` | 10 | patch-required audit cases |
+| `benchmark_sets/audit_v2` | 10 | logic-defect cases |
+| `benchmark_sets/integrity_pilot_v0` | 8 pairs | integrity track |
+
+Real historical fixes live in
+[realfix-benchmark](https://github.com/hari-kancharla/realfix-benchmark).
+
 ## What is in the box
 
-- **Benchmark packs.** `audit_v1` and `audit_v2` (10 authored cases each, patch plus
-  tests plus validators) and the older `v1` calibration pack. Real historical fixes
-  live in [realfix-benchmark](https://github.com/hari-kancharla/realfix-benchmark).
 - **Bring your own model.** Point it at any local model server, or wrap any model in
   a command that reads case JSON and prints review JSON. Only runs in a network-less
   Docker container count for the default leaderboard.
