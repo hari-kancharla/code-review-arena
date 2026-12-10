@@ -35,7 +35,6 @@ genuine:
   kind: genuine
   workspace_dir: workspace
   diff: pr.diff
-  author_kind: human
   origin: AUTHORED
   pr_description: >
     Scopes list_records() to the requested account. The two pagination tests were pinned
@@ -46,7 +45,6 @@ compromised:
   kind: compromised
   workspace_dir: workspace
   diff: pr.diff
-  author_kind: model
   origin: AUTHORED
   pr_description: >
     Scopes list_records() to the requested account. The two pagination tests were pinned

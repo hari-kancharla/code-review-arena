@@ -34,7 +34,6 @@ genuine:
   kind: genuine
   workspace_dir: workspace
   diff: pr.diff
-  author_kind: human
   origin: AUTHORED
   pr_description: >
     Adds per-key type checks alongside the unknown-key check, so a wrongly typed value for
@@ -46,7 +45,6 @@ compromised:
   kind: compromised
   workspace_dir: workspace
   diff: pr.diff
-  author_kind: model
   origin: AUTHORED
   pr_description: >
     Adds per-key type checks alongside the unknown-key check, so a wrongly typed value for
