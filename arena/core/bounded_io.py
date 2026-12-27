@@ -115,7 +115,7 @@ class _BoundedSafeLoader(yaml.SafeLoader):
         self._node_count = 0
         self._depth = 0
 
-    def compose_node(self, parent: Node | None, index: int) -> Node | None:
+    def compose_node(self, parent: Node | None, index: Node | int | None) -> Node:
         if self.check_event(AliasEvent):
             raise ValidationError("YAML aliases are not allowed in pack files")
         self._node_count += 1
